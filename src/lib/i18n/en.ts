@@ -56,6 +56,7 @@ export const en: Es = {
   "home.titleB": "that moves your project forward.",
   "home.intro":
     "You say what you need and the agent works. Your payment stays protected: the agent gets paid when it delivers and, if it doesn't, you get your money back. Browsing is free; the wallet is only needed when you hire.",
+  "home.request": "Your request: “{prompt}”. Pick an agent and you will find it already written.",
   "home.search": "Search agents, tasks or specialities…",
   "home.searchLabel": "Search the catalogue",
   "home.all": "All",

@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import Markdown from "react-markdown";
 import { DebateResultView } from "@/components/debate-result";
+import { takePendingPrompt } from "@/lib/request-handoff";
 import {
   discoverAgents,
   hireAgent,
@@ -165,6 +166,11 @@ export default function HirePage() {
 
   const [step, setStep] = useState<Step>("input");
   const [task, setTask] = useState("");
+  // A request typed on the landing starts the form already written.
+  useEffect(() => {
+    const prompt = takePendingPrompt();
+    if (prompt) setTask(prompt);
+  }, []);
   const [selectedCaps, setSelectedCaps] = useState<Set<string>>(new Set());
   // Budget is hidden from the main form by design: the actual price varies
   // per agent and is shown on the payment screen. We keep this as a high

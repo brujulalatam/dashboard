@@ -212,6 +212,17 @@ describe("HirePage welcome banner", () => {
 // redirected to the landing. The shared mock returns a saved wallet by
 // default; this block overrides it to null for the closed-gate case.
 // ─────────────────────────────────────────────────────────────────────────
+describe("HirePage request from the landing", () => {
+  test("starts with the request already written, and uses it once", async () => {
+    window.sessionStorage.setItem("brujula:pedido", JSON.stringify({ prompt: "Compará tres billeteras", chip: "Investigar" }));
+    render(<HirePage />);
+
+    const box = await screen.findByLabelText(ui("hire.taskLabel"));
+    await waitFor(() => expect(box).toHaveValue("Compará tres billeteras"));
+    expect(window.sessionStorage.getItem("brujula:pedido")).toBeNull();
+  });
+});
+
 describe("HirePage wallet gate", () => {
   beforeEach(() => {
     mockReplace.mockClear();

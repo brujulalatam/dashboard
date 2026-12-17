@@ -24,7 +24,8 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { DEFAULT_LANG, LANG_COOKIE, type Lang } from "@/lib/i18n/lang"
+import { LANDING_URL } from "@/lib/env"
+import { DEFAULT_LANG, langCookieDomain, langCookieWrites, type Lang } from "@/lib/i18n/lang"
 import { translator, type Key, type Vars } from "@/lib/i18n/translate"
 
 // Re-exported so screens have one import to remember. The definitions live in
@@ -61,10 +62,13 @@ export function I18nProvider({
 
   const setLang = useCallback((next: Lang) => {
     setLangState(next)
-    // A year, site-wide, and `SameSite=Lax` so it survives normal navigation
-    // without being sent on cross-site requests. No Server Action and no
-    // endpoint: the server only ever reads this.
-    document.cookie = `${LANG_COOKIE}=${next}; path=/; max-age=31536000; SameSite=Lax`
+    // A year, and `SameSite=Lax` so it survives normal navigation without
+    // being sent on cross-site requests. Shared with the landing on
+    // agentbrujula.com, so both sides open in the language last picked on
+    // either. No endpoint: the server only ever reads this.
+    for (const write of langCookieWrites(next, langCookieDomain(window.location.hostname, LANDING_URL))) {
+      document.cookie = write
+    }
     // The server set `lang` on the first render; keep it true after a change
     // without a reload, because screen readers and the browser's own
     // translation prompt both read it live.

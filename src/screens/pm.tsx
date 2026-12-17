@@ -44,6 +44,7 @@ import {
 } from "@/lib/pm-contract"
 import { PmContract } from "@/components/pm-contract"
 import { DemoNotice } from "@/components/demo-notice"
+import { takePendingPrompt } from "@/lib/request-handoff"
 import { ContractState } from "@/components/contract-state"
 
 /** Text we can actually put in a prompt. Anything else is reported, not read. */
@@ -67,6 +68,11 @@ type Failure = { where: "brief" | "revision"; message: string }
 export default function PmPage() {
   const { t, tl } = useI18n()
   const [brief, setBrief] = useState("")
+  // A request typed on the landing starts the brief already written.
+  useEffect(() => {
+    const prompt = takePendingPrompt()
+    if (prompt) setBrief(prompt)
+  }, [])
   /** The brief the current plans were made from, kept so it can stay on screen. */
   const [submittedBrief, setSubmittedBrief] = useState("")
   const [plans, setPlans] = useState<Plan[]>([])

@@ -61,6 +61,7 @@ export const es = {
   "home.titleB": "que hace avanzar tu proyecto.",
   "home.intro":
     "Contás qué necesitás y el agente trabaja. Tu pago queda protegido: el agente cobra cuando entrega y, si no entrega, te devolvemos la plata. Mirar es gratis; la billetera se pide recién al contratar.",
+  "home.request": "Tu pedido: «{prompt}». Elegí un agente y vas a encontrarlo ya escrito.",
   "home.search": "Buscar agentes, tareas o especialidades…",
   "home.searchLabel": "Buscar en el catálogo",
   "home.all": "Todos",

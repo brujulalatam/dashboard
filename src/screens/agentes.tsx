@@ -21,6 +21,7 @@ import { getAgentCard } from "@/lib/api"
 import { useI18n, type Key } from "@/lib/i18n"
 import { EmptyState, ErrorState, Loading, resolveState } from "@/components/ui/states"
 import { DEMO_PRICE_USDC } from "@/lib/pm-contract"
+import { groupForChip, readPendingRequest, takeRequestFromUrl, type PendingRequest } from "@/lib/request-handoff"
 
 /** The one agent with a screen of its own. Everything else runs through /hire. */
 const FEATURED = "pm-planner"
@@ -69,6 +70,14 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState("")
   const [group, setGroup] = useState<Key | null>(null)
+  /** What the person asked for on the landing, if they came from there. */
+  const [request, setRequest] = useState<PendingRequest | null>(null)
+
+  // The landing hands its request over in the URL; it moves into the tab's
+  // record (the next screen starts with it written) and out of the address.
+  useEffect(() => {
+    setRequest(takeRequestFromUrl() ?? readPendingRequest())
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -98,6 +107,13 @@ export default function HomePage() {
     for (const s of skills) for (const tag of s.tags ?? []) present.add(tag.toLowerCase())
     return GROUPS.filter((g) => g.tags.some((tag) => present.has(tag)))
   }, [skills])
+
+  // The landing chip ("Investigar", "Escribir"…) opens its group, once the
+  // catalogue shows that the group has agents in it.
+  const chipGroup = groupForChip(request?.chip)
+  useEffect(() => {
+    if (chipGroup && groups.some((g) => g.key === chipGroup)) setGroup(chipGroup)
+  }, [chipGroup, groups])
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -135,6 +151,11 @@ export default function HomePage() {
           {t("home.titleB")}
         </h1>
         <p className="t-intro">{t("home.intro")}</p>
+        {request?.prompt && (
+          <p className="t-small" data-testid="landing-request" style={{ marginTop: 12, maxWidth: "68ch" }}>
+            {t("home.request", { prompt: request.prompt })}
+          </p>
+        )}
       </section>
 
       <section style={{ marginBottom: 24 }}>

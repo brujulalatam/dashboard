@@ -51,6 +51,8 @@ const SKILLS = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.sessionStorage.clear();
+  window.history.replaceState(null, "", "/agentes");
 });
 
 describe("Catalogue", () => {
@@ -149,5 +151,25 @@ describe("Catalogue", () => {
     expect(screen.getByText("connection refused")).toBeInTheDocument();
     expect(screen.queryByText(es["home.empty"] as string)).toBeNull();
     expect(screen.queryByText(es["home.loading"] as string)).toBeNull();
+  });
+
+  /**
+   * The landing (another origin now) sends what the person typed in the URL.
+   * The catalogue shows it, opens the chip's group, keeps it for the next
+   * screen and takes it out of the address bar.
+   */
+  test("a request from the landing is shown, filtered by its chip and kept for the next screen", async () => {
+    window.history.replaceState(null, "", "/agentes?prompt=Qu%C3%A9%20pasa%20con%20los%20pagos&chip=Investigar");
+    mockCard.mockResolvedValue({ skills: SKILLS } as any);
+    render(<HomePage />);
+
+    await waitFor(() => expect(screen.getByText("Deep Research")).toBeInTheDocument());
+    expect(screen.getByTestId("landing-request")).toHaveTextContent("Qué pasa con los pagos");
+    await waitFor(() => expect(screen.queryByText("PM Planner")).toBeNull());
+    expect(window.location.search).toBe("");
+    expect(JSON.parse(window.sessionStorage.getItem("brujula:pedido")!)).toEqual({
+      prompt: "Qué pasa con los pagos",
+      chip: "Investigar",
+    });
   });
 });
