@@ -1,0 +1,12 @@
+---
+/** Try a freshly deployed agent's tools (linked from /deploy). */
+import BaseLayout from "@/layouts/BaseLayout.astro"
+import TestAgentIsland from "@/islands/test-agent"
+import { pageProps } from "@/lib/page"
+
+const name = Astro.params.name ?? ""
+---
+
+<BaseLayout noindex>
+  <TestAgentIsland client:load name={name} {...pageProps(Astro)} />
+</BaseLayout>

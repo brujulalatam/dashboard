@@ -1,0 +1,7 @@
+---
+// A marketing page: it moved to the landing, same path. Permanent, so old
+// links and search results follow it there.
+import { landingUrl } from "@/lib/env"
+
+return Astro.redirect(`${landingUrl("/empezar")}${Astro.url.search}`, 301)
+---

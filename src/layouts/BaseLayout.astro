@@ -1,0 +1,64 @@
+---
+/**
+ * The document every page shares: language, fonts, the brand's stylesheet
+ * and the metadata. No chrome on purpose — the sign-in screens have none and
+ * the application has a sidebar, so each page supplies its own frame.
+ */
+import "@fontsource-variable/geist"
+import "@fontsource-variable/geist-mono"
+import "@/styles/globals.css"
+import { requestLang } from "@/lib/page"
+import { DESCRIPTION, SITE_METADATA, SITE_NAME, absolute, pageTitle } from "@/lib/seo"
+
+interface Props {
+  /** The page's own title; the brand is appended. */
+  title?: string
+  description?: string
+  /** Path of the canonical URL on this host. */
+  canonical?: string
+  /** Screens behind a sign-in have nothing a search result could send someone to. */
+  noindex?: boolean
+  /** Reload after this many seconds (a report that is still being written). */
+  refreshSeconds?: number
+}
+
+const { title, description = DESCRIPTION, canonical, noindex = false, refreshSeconds } = Astro.props
+const lang = requestLang(Astro.cookies)
+const fullTitle = pageTitle(title)
+const canonicalUrl = canonical ? absolute(canonical) : undefined
+const robots = noindex
+  ? "noindex, nofollow"
+  : "index, follow, max-image-preview:large, max-snippet:-1"
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content={SITE_METADATA.themeColor} />
+    {refreshSeconds ? <meta http-equiv="refresh" content={String(refreshSeconds)} /> : null}
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="application-name" content={SITE_NAME} />
+    <meta name="robots" content={robots} />
+    <meta name="format-detection" content="telephone=no, email=no, address=no" />
+    {canonicalUrl ? <link rel="canonical" href={canonicalUrl} /> : null}
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta property="og:type" content={SITE_METADATA.openGraph.type} />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:locale" content={SITE_METADATA.openGraph.locale} />
+    <meta property="og:locale:alternate" content="en_US" />
+    {canonicalUrl ? <meta property="og:url" content={canonicalUrl} /> : null}
+    <meta name="twitter:card" content={SITE_METADATA.twitter.card} />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+  </head>
+  <body style="background: var(--bg); color: var(--text); min-height: 100vh">
+    <slot />
+  </body>
+</html>

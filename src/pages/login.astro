@@ -1,0 +1,13 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro"
+import LoginIsland from "@/islands/login"
+import { pageProps } from "@/lib/page"
+---
+
+<BaseLayout
+  title="Entrar"
+  description="Entrá a Brújula con Google, GitHub, tu correo o tu billetera Stellar."
+  canonical="/login"
+>
+  <LoginIsland client:load {...pageProps(Astro)} />
+</BaseLayout>

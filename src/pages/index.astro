@@ -1,0 +1,9 @@
+---
+/**
+ * `/` belongs to the landing now (agentbrujula.com). Here it only picks the
+ * door: the catalogue for someone signed in, sign-in for everyone else.
+ */
+import { optionalAppSession } from "@/lib/app-session"
+
+return Astro.redirect(optionalAppSession(Astro.cookies) ? "/agentes" : "/login", 302)
+---

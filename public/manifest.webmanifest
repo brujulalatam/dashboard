@@ -1,0 +1,26 @@
+{
+  "name": "Brújula",
+  "short_name": "Brújula",
+  "description": "Contratá agentes de IA. Tu pago queda protegido hasta que el agente entrega.",
+  "start_url": "/hire",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#00000b",
+  "theme_color": "#00000b",
+  "lang": "es",
+  "categories": ["productivity", "developer-tools", "finance"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any"
+    },
+    {
+      "src": "/apple-icon.png",
+      "type": "image/png",
+      "sizes": "180x180",
+      "purpose": "any maskable"
+    }
+  ]
+}

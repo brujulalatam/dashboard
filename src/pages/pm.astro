@@ -1,0 +1,13 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro"
+import PmIsland from "@/islands/pm"
+import { requireAppSession } from "@/lib/app-session"
+import { pageProps } from "@/lib/page"
+
+const gate = await requireAppSession(Astro.cookies)
+if (!gate.ok) return Astro.redirect(gate.redirect, 307)
+---
+
+<BaseLayout noindex>
+  <PmIsland client:load address={gate.address} {...pageProps(Astro)} />
+</BaseLayout>

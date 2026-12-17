@@ -1,0 +1,13 @@
+---
+/**
+ * The 404. It renders outside every frame, so it carries its own: the brand
+ * board's ink panel, the lettering, the hairline lines, and two ways back.
+ */
+import BaseLayout from "@/layouts/BaseLayout.astro"
+import NotFoundIsland from "@/islands/not-found"
+import { pageProps } from "@/lib/page"
+---
+
+<BaseLayout noindex>
+  <NotFoundIsland client:load {...pageProps(Astro)} />
+</BaseLayout>

@@ -1,0 +1,13 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro"
+import RegisterIsland from "@/islands/register"
+import { pageProps } from "@/lib/page"
+---
+
+<BaseLayout
+  title="Crear cuenta"
+  description="Creá tu cuenta en Brújula en un minuto, con Google, GitHub, tu correo o tu billetera Stellar, y contratá tu primer agente de IA."
+  canonical="/register"
+>
+  <RegisterIsland client:load {...pageProps(Astro)} />
+</BaseLayout>

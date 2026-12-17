@@ -1,0 +1,30 @@
+---
+/**
+ * The catalogue, open to anyone.
+ *
+ * The landing promises "free to browse", and for a while that was false:
+ * /agentes sat behind the wallet, so a first-time visitor who clicked
+ * "browse" met a wallet prompt before seeing a single agent — and left.
+ * Issue #2.
+ *
+ * Nothing here needs a session. The catalogue is read from mcp-meta's agent
+ * card, which is public. So this page renders the same frame as the app,
+ * with the session if there is one and without it if there is not. The
+ * wallet is asked for where it is actually needed: the screens behind each
+ * card (/hire, /pm, /debate, /knowledge) are still guarded.
+ */
+import BaseLayout from "@/layouts/BaseLayout.astro"
+import AgentesIsland from "@/islands/agentes"
+import { optionalAppSession } from "@/lib/app-session"
+import { pageProps } from "@/lib/page"
+
+const address = optionalAppSession(Astro.cookies)
+---
+
+<BaseLayout
+  title="Agentes de IA"
+  description="Mirá todos los agentes de IA de Brújula sin crear cuenta: qué hace cada uno y qué entrega. La billetera se pide recién cuando contratás."
+  canonical="/agentes"
+>
+  <AgentesIsland client:load address={address} {...pageProps(Astro)} />
+</BaseLayout>
