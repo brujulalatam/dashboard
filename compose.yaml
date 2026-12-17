@@ -1,0 +1,31 @@
+# The dashboard on the VPS: app.agentbrujula.com → nginx → 127.0.0.1:3002. Server-side calls go to the
+# backend api over the shared `brujula` network (created by the backend's compose project).
+name: brujula-dashboard
+
+services:
+  dashboard:
+    build:
+      context: .
+      args:
+        PUBLIC_MARKETPLACE_URL: ${PUBLIC_MARKETPLACE_URL:-https://api.agentbrujula.com}
+        PUBLIC_MCP_META_URL: ${PUBLIC_MCP_META_URL:-https://mcp.agentbrujula.com}
+        PUBLIC_LANDING_URL: ${PUBLIC_LANDING_URL:-https://agentbrujula.com}
+        PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://app.agentbrujula.com}
+        PUBLIC_STELLAR_NETWORK: ${PUBLIC_STELLAR_NETWORK:-TESTNET}
+        PUBLIC_HORIZON_URL: ${PUBLIC_HORIZON_URL:-https://horizon-testnet.stellar.org}
+        PUBLIC_COSMOS_APP_ID: ${PUBLIC_COSMOS_APP_ID:-}
+        PUBLIC_COSMOS_API: ${PUBLIC_COSMOS_API:-https://api.cosmospay.lat/cosmos-api}
+        PUBLIC_COSMOS_ENV: ${PUBLIC_COSMOS_ENV:-prod}
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://brujula-api:5050
+      SESSION_TOKEN_SECRET: ${SESSION_TOKEN_SECRET:?SESSION_TOKEN_SECRET must be set in .env}
+      CODE_REVIEW_SESSION_SECRET: ${CODE_REVIEW_SESSION_SECRET:-}
+    ports:
+      - "127.0.0.1:3002:3002"
+    networks:
+      - brujula
+
+networks:
+  brujula:
+    external: true
