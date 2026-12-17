@@ -1,0 +1,35 @@
+# Agent notes: Brújula dashboard
+
+Astro SSR app (Node adapter, port 3002) with React islands. Read `README.md` first; the API contracts live in
+the backend repository (`docs/ARCHITECTURE.md`: Contract A for the marketplace, Contract B for code review).
+
+## Rules
+
+- Imports always use the `@/` alias (`src/`); relative imports fail lint. Root config files are the exception.
+- Everything technical is in English. Spanish appears only in user-facing copy and in
+  `src/lib/i18n/es.ts`; every key also exists in `en.ts` (TypeScript enforces it).
+- Code review copy never names the model or its maker.
+- Before finishing: `npm run check` (astro check, ESLint, Vitest, build) must pass.
+
+## Layout
+
+- `src/pages/` routes. Marketplace pages are thin `.astro` files that gate the session and mount one island
+  from `src/islands/`. Code review pages (`src/pages/code-review/`) are server-rendered Astro.
+- `src/screens/` the marketplace screens (React), ported from the old Next app; keep their behaviour.
+- `src/lib/` clients and helpers. `env.ts` is public config (`PUBLIC_*`), `server-env.ts` is server-only and
+  must never be imported by browser code. `code-review-*.ts` are server-only too.
+- `src/lib/navigation.tsx` and `src/components/link.tsx` replace Next's router and `Link`.
+- `src/test/` fixtures and the Astro container helper; page and endpoint tests live in `src/test/pages/`
+  (never put tests under `src/pages/`: Astro would serve them as routes).
+
+## Gotchas
+
+- `PUBLIC_*` values are inlined at build time: changing one needs a rebuild (Docker build args).
+- Cookies: `brujula_session` (wallet session, API token), `brujula_code_review` (GitHub session for code
+  review) and `brujula_cr_nonce` (the sign-in nonce, only on `/code-review/auth`). All httpOnly; the browser
+  reaches the API through `/api/profile` and `/api/pm`.
+- Every "Sign in with GitHub" link goes to `/code-review/auth/start` (`signInUrl`), never to the API directly.
+- Contract B types mirror the backend's `libs/code-review/src/types.ts`; keep them in step.
+- Form posts need a same-origin request; behind a proxy that means `X-Forwarded-Host`/`-Proto` for the host in
+  `PUBLIC_APP_URL`.
+- The landing shares the `lang` cookie on `agentbrujula.com`; switching language here writes it there too.
