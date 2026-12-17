@@ -1,0 +1,195 @@
+/**
+ * Contract B: the shapes the code review API returns.
+ *
+ * Mirrors `libs/code-review/src/types.ts` in the backend (documented in its
+ * `docs/bot-api.md`, "Appendix: Contract B shapes"), which in turn mirrors
+ * Lyzard's own types. Plain types: the dashboard reads them and never builds
+ * one. Where the API sends an open string (a finding's category, a progress
+ * step) the dashboard keeps the labels it knows in `KNOWN_CATEGORIES` and
+ * `KNOWN_STEPS` and shows anything else as it came.
+ */
+
+export type Language = "en" | "es"
+
+export type Severity = "critical" | "major" | "minor" | "nit"
+
+export type Verdict = "approve" | "comment" | "request_changes"
+
+export const SEVERITIES: Severity[] = ["critical", "major", "minor", "nit"]
+
+/** Higher is more severe. */
+export const SEVERITY_RANK: Record<Severity, number> = { nit: 0, minor: 1, major: 2, critical: 3 }
+
+/** Finding categories with a translated label; the API may send others. */
+export const KNOWN_CATEGORIES = [
+  "security",
+  "bug",
+  "reliability",
+  "performance",
+  "architecture",
+  "maintainability",
+  "testing",
+  "documentation",
+  "configuration",
+  "dependencies",
+] as const
+
+/** Progress steps with a translated label; the API may send others. */
+export const KNOWN_STEPS = ["collecting", "single", "part", "synthesis", "recording"] as const
+
+export type ProjectRisk = "low" | "medium" | "high"
+
+export type ProjectStatus = "queued" | "running" | "done" | "failed"
+
+export interface WebUser {
+  id: number
+  login: string
+  name: string | null
+  avatarUrl: string
+}
+
+export interface WebRepo {
+  installationId: number
+  owner: string
+  name: string
+  private: boolean
+  archived: boolean
+  description: string | null
+  defaultBranch: string
+  /** The signed-in user can push: admin, maintain or write. */
+  canWrite: boolean
+  htmlUrl: string
+}
+
+export interface WebPull {
+  number: number
+  title: string
+  author: string
+  headRef: string
+  draft: boolean
+  updatedAt: string
+  htmlUrl: string
+}
+
+/** Where a state or report is recorded on Stellar. */
+export interface AnchorInfo {
+  network: string
+  seq: number
+  /** The transaction that recorded this state (only right after a write). */
+  txHash?: string | null
+  txUrl: string | null
+  /** Address of the contract that holds the record. */
+  contractId?: string | null
+  contractUrl?: string | null
+}
+
+/** A summary of the latest dashboard comment Lyzard saved on a pull request. */
+export interface PullStatus {
+  owner: string
+  repo: string
+  number: number
+  headSha: string | null
+  review: { sha: string; at: string; verdict: Verdict; error: string | null } | null
+  openFindings: Record<Severity, number>
+  /** The commit Lyzard is reviewing right now, if any. */
+  reviewingSha: string | null
+  paused: boolean
+  ciFailures: number
+  commentId: number | null
+  commentUrl: string | null
+  anchor: AnchorInfo | null
+  updatedAt: string
+}
+
+/** An open pull request with Lyzard's status on it (null when Lyzard never saved a dashboard there). */
+export interface WebPullWithStatus extends WebPull {
+  lyzard: PullStatus | null
+}
+
+export interface ProjectFinding {
+  id: string
+  path: string
+  startLine: number
+  endLine: number
+  severity: Severity
+  category: string
+  title: string
+  explanation: string
+  recommendation: string
+}
+
+export interface ProjectResult {
+  summary: string
+  architecture: string
+  strengths: string[]
+  risk: ProjectRisk
+  findings: ProjectFinding[]
+  recommendations: string[]
+}
+
+/** What a review cost. The model name is sent but never shown. */
+export interface Usage {
+  model: string
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  costUsd: number
+  route?: { tier: string; reason: string; adjustments: string[]; attempts: number }
+}
+
+export interface ProjectReport {
+  id: string
+  owner: string
+  repo: string
+  branch: string
+  /** Commit reviewed; null until the branch is resolved. */
+  sha: string | null
+  requestedBy: string
+  language: Language
+  status: ProjectStatus
+  progress: { step: string; part: number; parts: number } | null
+  createdAt: string
+  finishedAt: string | null
+  error: string | null
+  coverage: { filesRead: number; filesTotal: number; charsRead: number; charsTotal: number } | null
+  result: ProjectResult | null
+  usage: Usage | null
+  anchor: AnchorInfo | null
+}
+
+export interface RepositoryView {
+  repo: WebRepo
+  /** The default branch first, the rest alphabetically. */
+  branches: string[]
+  pulls: WebPullWithStatus[]
+  /** Newest first, at most 30. */
+  reports: ProjectReport[]
+  /** The default project budget in characters (`.lyzard.yml` can change it). */
+  maxContextChars: number
+}
+
+/** Whether a finished report still matches its record on Stellar; null while unknown or unfinished. */
+export type AnchorCheck = "verified" | "mismatch" | "unrecorded" | null
+
+export interface ReposResponse {
+  repos: WebRepo[]
+  appSlug: string
+  installUrl: string
+}
+
+export interface TicketResponse {
+  token: string
+  expiresAt: string
+  user: WebUser
+}
+
+export interface ReportResponse {
+  report: ProjectReport
+  anchor: AnchorCheck
+}
+
+export interface StartProjectResponse {
+  reportId: string
+  /** "running" (or a queued one started earlier) when a review of this repository was already under way. */
+  status: "queued" | "running"
+}

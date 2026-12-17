@@ -1,0 +1,121 @@
+---
+/**
+ * Code review: signed out of GitHub, what Lyzard does and the way in;
+ * signed in, the repositories where Lyzard is installed and the person has
+ * access, from the code review API (Contract B).
+ */
+import CodeReviewLayout from "@/layouts/CodeReviewLayout.astro"
+import GitHubAccount from "@/components/code-review/GitHubAccount.astro"
+import LoadError from "@/components/code-review/LoadError.astro"
+import Notice from "@/components/code-review/Notice.astro"
+import SignInPanel from "@/components/code-review/SignInPanel.astro"
+import { CodeReviewApiError } from "@/lib/code-review-api"
+import { githubLink } from "@/lib/code-review-format"
+import {
+  apiFor,
+  clearToken,
+  csrfToken,
+  loadErrorNotice,
+  parseNotice,
+  readToken,
+  repoPath,
+  type Notice as NoticeKey,
+} from "@/lib/code-review-session"
+import type { ReposResponse, WebUser } from "@/lib/code-review-types"
+import { translator } from "@/lib/i18n/translate"
+import { requestLang } from "@/lib/page"
+
+const lang = requestLang(Astro.cookies)
+const { t } = translator(lang)
+const path = Astro.url.pathname
+
+let notice: NoticeKey | null = parseNotice(Astro.url.searchParams.get("notice"))
+let token = readToken(Astro.cookies)
+let view: { kind: "signed-out" } | { kind: "ready"; user: WebUser; data: ReposResponse } | { kind: "error" } = {
+  kind: "signed-out",
+}
+
+if (token) {
+  const api = apiFor(token)
+  try {
+    const [user, data] = await Promise.all([api.me(), api.repos()])
+    view = { kind: "ready", user, data }
+  } catch (error) {
+    if (error instanceof CodeReviewApiError && error.unauthorized) {
+      // The GitHub session expired or was revoked: sign in again.
+      clearToken(Astro.cookies)
+      token = null
+      notice = "session-ended"
+    } else {
+      view = { kind: "error" }
+      notice = loadErrorNotice(error) ?? notice
+    }
+  }
+}
+
+const csrf = token ? csrfToken(token) : null
+const installUrl = view.kind === "ready" ? githubLink(view.data.installUrl) : null
+---
+
+<CodeReviewLayout title={t("nav.codeReview")}>
+  <header class="cr-head">
+    <div>
+      <div class="section-label">[ ] {t("cr.kicker")}</div>
+      <h1 class="t-hero">{view.kind === "ready" ? t("cr.repositories") : t("cr.title")}</h1>
+      <p class="t-intro">{view.kind === "ready" ? t("cr.repositoriesIntro") : t("cr.intro")}</p>
+    </div>
+    {view.kind === "ready" && <GitHubAccount user={view.user} csrf={csrf} lang={lang} />}
+  </header>
+
+  <Notice notice={notice} lang={lang} closeHref={path} />
+
+  {view.kind === "signed-out" && <SignInPanel lang={lang} returnTo={path} />}
+
+  {view.kind === "error" && <LoadError lang={lang} retryHref={path} />}
+
+  {
+    view.kind === "ready" &&
+      (view.data.repos.length === 0 ? (
+        <div class="state">
+          <p class="state-title">{t("cr.noRepositories")}</p>
+          {installUrl && (
+            <div class="state-actions">
+              <a class="btn-primary btn-sm btn-inline" href={installUrl} rel="noopener noreferrer">
+                {t("cr.installApp")} ↗
+              </a>
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <ul class="cr-rows">
+            {view.data.repos.map((repo) => (
+              <li>
+                <div>
+                  <a class="name" href={repoPath(repo.owner, repo.name)}>
+                    {repo.owner}/{repo.name}
+                  </a>
+                  <span class="tags">
+                    {repo.private && <span class="tag">{t("cr.private")}</span>}
+                    {repo.archived && <span class="tag">{t("cr.archived")}</span>}
+                    {!repo.canWrite && <span class="tag">{t("cr.readOnly")}</span>}
+                  </span>
+                  {repo.description && <div class="meta">{repo.description}</div>}
+                </div>
+                <a class="cr-link" href={repoPath(repo.owner, repo.name)} aria-hidden="true" tabindex="-1">
+                  →
+                </a>
+              </li>
+            ))}
+          </ul>
+          {installUrl && (
+            <p class="t-small" style="margin-top: 16px">
+              <a class="cr-link" href={installUrl} rel="noopener noreferrer">
+                {t("cr.manageInstallation")} ↗
+              </a>
+            </p>
+          )}
+        </>
+      ))
+  }
+</CodeReviewLayout>

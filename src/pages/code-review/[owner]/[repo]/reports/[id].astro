@@ -1,0 +1,339 @@
+---
+/**
+ * A project report: findings by severity and the scale strip, or the
+ * progress of one still being written (the page refreshes on its own), and
+ * whether the report matches its record on Stellar, with the transaction and
+ * the contract on stellar.expert.
+ */
+import CodeReviewLayout from "@/layouts/CodeReviewLayout.astro"
+import GitHubAccount from "@/components/code-review/GitHubAccount.astro"
+import LoadError from "@/components/code-review/LoadError.astro"
+import Notice from "@/components/code-review/Notice.astro"
+import ScaleStrip from "@/components/code-review/ScaleStrip.astro"
+import SignInPanel from "@/components/code-review/SignInPanel.astro"
+import { CodeReviewApiError } from "@/lib/code-review-api"
+import {
+  anchorContractUrl,
+  anchorTxUrl,
+  categoryKey,
+  compact,
+  findingUrl,
+  formatDate,
+  groupBySeverity,
+  severityCounts,
+  shortId,
+  stepKey,
+  usd,
+} from "@/lib/code-review-format"
+import { inlineMarkdown, markdown } from "@/lib/code-review-markdown"
+import {
+  apiFor,
+  clearToken,
+  csrfToken,
+  loadErrorNotice,
+  parseNotice,
+  readToken,
+  repoParams,
+  repoPath,
+  withNotice,
+  type Notice as NoticeKey,
+} from "@/lib/code-review-session"
+import type { ProjectReport, ReportResponse, WebUser } from "@/lib/code-review-types"
+import { translator } from "@/lib/i18n/translate"
+import { requestLang } from "@/lib/page"
+
+/** Seconds between refreshes while the report is queued or running (Lyzard's pace). */
+const REFRESH_SECONDS = 6
+
+const names = repoParams(Astro.params)
+const id = Astro.params.id ?? ""
+if (!names || !/^[A-Za-z0-9._-]{1,100}$/.test(id)) return Astro.redirect(withNotice("/code-review", "not-found"), 303)
+
+const lang = requestLang(Astro.cookies)
+const { t } = translator(lang)
+const path = Astro.url.pathname
+const base = repoPath(names.owner, names.repo)
+
+let notice: NoticeKey | null = parseNotice(Astro.url.searchParams.get("notice"))
+let token = readToken(Astro.cookies)
+let view:
+  | { kind: "signed-out" }
+  | { kind: "ready"; user: WebUser; data: ReportResponse; canWrite: boolean }
+  | { kind: "missing" }
+  | { kind: "error" } = { kind: "signed-out" }
+
+if (token) {
+  const api = apiFor(token)
+  try {
+    const [user, data] = await Promise.all([api.me(), api.report(names.owner, names.repo, id)])
+    // Only a failed report offers "try again", which needs write access; the
+    // repository list says who has it, so it is asked only then.
+    let canWrite = false
+    const settled = data.report.status === "done" || data.report.status === "failed"
+    if (settled && (data.report.status === "failed" || !data.report.result)) {
+      try {
+        const { repos } = await api.repos()
+        canWrite = repos.some(
+          (repo) =>
+            repo.owner.toLowerCase() === names.owner.toLowerCase() &&
+            repo.name.toLowerCase() === names.repo.toLowerCase() &&
+            repo.canWrite,
+        )
+      } catch {
+        // Without the list the report still shows; only "try again" is left out.
+      }
+    }
+    view = { kind: "ready", user, data, canWrite }
+  } catch (error) {
+    if (error instanceof CodeReviewApiError && error.unauthorized) {
+      clearToken(Astro.cookies)
+      token = null
+      notice = "session-ended"
+    } else if (error instanceof CodeReviewApiError && error.status === 404) {
+      view = { kind: "missing" }
+    } else if (error instanceof CodeReviewApiError && error.status === 403) {
+      return Astro.redirect(withNotice("/code-review", "not-found"), 303)
+    } else {
+      view = { kind: "error" }
+      notice = loadErrorNotice(error) ?? notice
+    }
+  }
+}
+
+if (view.kind === "missing") Astro.response.status = 404
+
+const csrf = token ? csrfToken(token) : null
+const report: ProjectReport | null = view.kind === "ready" ? view.data.report : null
+const anchor = view.kind === "ready" ? view.data.anchor : null
+const inProgress = report?.status === "queued" || report?.status === "running"
+const failed = !!report && !inProgress && (report.status === "failed" || !report.result)
+const result = report && !inProgress && !failed ? report.result : null
+const repoRef = { htmlUrl: `https://github.com/${encodeURIComponent(names.owner)}/${encodeURIComponent(names.repo)}` }
+
+function progressText(current: ProjectReport): string {
+  const progress = current.progress
+  if (!progress || current.status === "queued") return t("cr.status.queued")
+  if (progress.step === "part") return t("cr.progress.part", { part: progress.part, parts: progress.parts })
+  const key = stepKey(progress.step)
+  return key ? t(key) : t("cr.status.running")
+}
+
+const meta = report
+  ? report.sha
+    ? t("cr.reportMetaSha", { branch: report.branch, sha: report.sha.slice(0, 7), date: formatDate(report.createdAt, lang), login: report.requestedBy })
+    : t("cr.reportMeta", { branch: report.branch, date: formatDate(report.createdAt, lang), login: report.requestedBy })
+  : ""
+
+const findingsLabel = (count: number) => (count === 1 ? t("cr.findings.one") : t("cr.findings.other", { count }))
+const txUrl = report?.anchor ? anchorTxUrl(report.anchor) : null
+const contractUrl = report?.anchor ? anchorContractUrl(report.anchor) : null
+---
+
+<CodeReviewLayout title={t("cr.reportTitle")} refreshSeconds={inProgress ? REFRESH_SECONDS : undefined}>
+  <header class="cr-head">
+    <div>
+      <nav class="cr-crumbs" aria-label={t("cr.kicker")}>
+        <a href="/code-review">{t("cr.repositories")}</a>
+        <span aria-hidden="true">/</span>
+        <a href={base}>{names.owner}/{names.repo}</a>
+      </nav>
+      <h1 class="t-hero">{t("cr.reportTitle")}</h1>
+      {meta && <p class="t-small">{meta}</p>}
+    </div>
+    {view.kind === "ready" && <GitHubAccount user={view.user} csrf={csrf} lang={lang} />}
+  </header>
+
+  <Notice notice={notice} lang={lang} closeHref={path} />
+
+  {view.kind === "signed-out" && <SignInPanel lang={lang} returnTo={path} />}
+
+  {view.kind === "error" && <LoadError lang={lang} retryHref={path} />}
+
+  {
+    view.kind === "missing" && (
+      <div class="state">
+        <p class="state-title">{t("notFound.title")}</p>
+        <div class="state-actions">
+          <a class="btn-ghost btn-sm btn-inline" href={base}>
+            {t("cr.backToRepository")}
+          </a>
+        </div>
+      </div>
+    )
+  }
+
+  {
+    report && inProgress && (
+      <section>
+        <ScaleStrip severities={[]} pending={8} />
+        <p class="cr-risk" role="status">
+          {progressText(report)}
+        </p>
+        <p class="t-small">
+          {t("cr.waiting")}{" "}
+          <a class="cr-link" href={path}>
+            {t("cr.refresh")}
+          </a>
+        </p>
+      </section>
+    )
+  }
+
+  {
+    report && failed && (
+      <section>
+        <div class="state state-error" role="alert">
+          <p class="state-title">{t("cr.failed")}</p>
+          {report.error && <div class="state-detail">{report.error}</div>}
+          {view.kind === "ready" && view.canWrite && csrf && (
+            <div class="state-actions">
+              <form method="post" action={`${base}/projects`}>
+                <input type="hidden" name="_csrf" value={csrf} />
+                <input type="hidden" name="branch" value={report.branch} />
+                <button class="btn-primary btn-sm btn-inline" type="submit">
+                  {t("cr.tryAgain")}
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+        <p class="t-small" style="margin-top: 16px">
+          <a class="cr-link" href={base}>
+            ← {t("cr.backToRepository")}
+          </a>
+        </p>
+      </section>
+    )
+  }
+
+  {
+    report && result && (
+      <article>
+        <ScaleStrip severities={result.findings.map((finding) => finding.severity)} />
+        {severityCounts(result.findings).length > 0 && (
+          <div class="cr-legend" aria-label={t("cr.scaleLabel")}>
+            {severityCounts(result.findings).map((entry) => (
+              <span>
+                <i class={`cr-mark sev-${entry.severity}`} aria-hidden="true" />
+                {entry.count} {t(`cr.severity.${entry.severity}`).toLowerCase()}
+              </span>
+            ))}
+          </div>
+        )}
+        <p class="cr-risk">
+          {t(`cr.risk.${result.risk}`)}, {findingsLabel(result.findings.length)}
+        </p>
+        <div class="cr-md" set:html={markdown(result.summary)} />
+
+        {result.recommendations.length > 0 && (
+          <section class="cr-section">
+            <h2 class="t-h2">{t("cr.recommendations")}</h2>
+            <ol class="cr-recs">
+              {result.recommendations.map((item) => (
+                <li set:html={inlineMarkdown(item)} />
+              ))}
+            </ol>
+          </section>
+        )}
+
+        <section class="cr-section">
+          <h2 class="t-h2">{t("cr.findingsTitle")}</h2>
+          {result.findings.length === 0 ? (
+            <p class="t-small">{t("cr.noFindings")}</p>
+          ) : (
+            groupBySeverity(result.findings).map((group) => (
+              <div class="cr-group">
+                <h3>
+                  <i class={`cr-mark sev-${group.severity}`} aria-hidden="true" />
+                  {t(`cr.severity.${group.severity}`)} ({group.findings.length})
+                </h3>
+                {group.findings.map((finding) => (
+                  <div class="cr-finding">
+                    <h4>
+                      <span class={`cr-mark sev-${finding.severity}`} title={t(`cr.severity.${finding.severity}`)} />
+                      <span set:html={inlineMarkdown(finding.title)} />
+                    </h4>
+                    <p class="where">
+                      <a href={findingUrl(repoRef, report, finding)} rel="noopener noreferrer">
+                        {finding.path}
+                      </a>
+                      ,{" "}
+                      {finding.endLine > finding.startLine
+                        ? t("cr.lines", { start: finding.startLine, end: finding.endLine })
+                        : t("cr.line", { start: finding.startLine })}
+                      , {categoryKey(finding.category) ? t(categoryKey(finding.category)!) : finding.category}
+                    </p>
+                    <div class="cr-md" set:html={markdown(finding.explanation)} />
+                    {finding.recommendation && (
+                      <div class="advice">
+                        <p>
+                          <strong>{t("cr.recommendation")}.</strong> <span set:html={inlineMarkdown(finding.recommendation)} />
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ))
+          )}
+        </section>
+
+        <section class="cr-section">
+          <h2 class="t-h2">{t("cr.architecture")}</h2>
+          <div class="cr-md" set:html={markdown(result.architecture)} />
+        </section>
+
+        {result.strengths.length > 0 && (
+          <section class="cr-section">
+            <h2 class="t-h2">{t("cr.strengths")}</h2>
+            <ul class="cr-md" style="padding-left: 20px; list-style: square">
+              {result.strengths.map((item) => (
+                <li set:html={inlineMarkdown(item)} />
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <footer class="cr-facts">
+          {report.coverage && (
+            <p>
+              {t("cr.coverage", {
+                read: report.coverage.filesRead,
+                total: report.coverage.filesTotal,
+                chars: compact(report.coverage.charsRead, lang),
+                charsTotal: compact(report.coverage.charsTotal, lang),
+              })}
+            </p>
+          )}
+          {report.usage && typeof report.usage.costUsd === "number" && <p>{t("cr.cost", { cost: usd(report.usage.costUsd) })}</p>}
+          {anchor === "verified" && report.anchor && (
+            <p>
+              {t("cr.anchor.verified", { network: report.anchor.network, seq: report.anchor.seq })}
+              {txUrl && (
+                <>
+                  {" "}
+                  <a href={txUrl} rel="noopener noreferrer">
+                    {t("cr.anchor.transaction")}
+                    {report.anchor.txHash ? ` ${shortId(report.anchor.txHash, 6, 6)}` : ""} ↗
+                  </a>
+                </>
+              )}
+              {contractUrl && (
+                <>
+                  {" · "}
+                  <a href={contractUrl} rel="noopener noreferrer">
+                    {t("cr.anchor.contract")}
+                    {report.anchor.contractId ? ` ${shortId(report.anchor.contractId)}` : ""} ↗
+                  </a>
+                </>
+              )}
+            </p>
+          )}
+          {anchor === "mismatch" && <p class="mismatch">{t("cr.anchor.mismatch")}</p>}
+          {anchor === "unrecorded" && <p>{t("cr.anchor.unrecorded")}</p>}
+          {anchor === null && report.anchor && <p>{t("cr.anchor.unknown")}</p>}
+        </footer>
+      </article>
+    )
+  }
+</CodeReviewLayout>

@@ -1,0 +1,27 @@
+---
+/** One notice after an action, with a bare × back to the same page without it. */
+import { WARNING_NOTICES, type Notice } from "@/lib/code-review-session"
+import { translator } from "@/lib/i18n/translate"
+import type { Lang } from "@/lib/i18n/lang"
+
+interface Props {
+  notice: Notice | null
+  lang: Lang
+  /** The page without `?notice=`. */
+  closeHref: string
+}
+
+const { notice, lang, closeHref } = Astro.props
+const { t } = translator(lang)
+---
+
+{
+  notice && (
+    <div class:list={["cr-notice", { "is-warn": WARNING_NOTICES.has(notice) }]} role="status">
+      <p>{t(`cr.notice.${notice}`)}</p>
+      <a class="cr-close" href={closeHref} aria-label={t("common.close")}>
+        ×
+      </a>
+    </div>
+  )
+}

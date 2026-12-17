@@ -1,0 +1,30 @@
+---
+/** Signed out of GitHub: what Lyzard does and the one way in. */
+import ScaleStrip from "@/components/code-review/ScaleStrip.astro"
+import { signInUrl } from "@/lib/code-review-session"
+import type { Severity } from "@/lib/code-review-types"
+import { translator } from "@/lib/i18n/translate"
+import type { Lang } from "@/lib/i18n/lang"
+
+interface Props {
+  lang: Lang
+  /** Where GitHub sends the person back to, on this site. */
+  returnTo: string
+}
+
+const { lang, returnTo } = Astro.props
+const { t, tl } = translator(lang)
+// A sample skin: the same blocks that later show a review's findings.
+const sample: Severity[] = ["critical", "major", "major", "minor", "minor", "minor", "nit", "nit", "nit", "nit"]
+---
+
+<section class="card" style="padding: clamp(20px, 3vw, 32px)">
+  <ScaleStrip severities={sample} variant="hero" />
+  <ul class="cr-features">
+    {tl("cr.featureList").map((item) => <li>{item}</li>)}
+  </ul>
+  <a class="btn-primary btn-inline" href={signInUrl(returnTo)}>
+    {t("cr.signIn")} →
+  </a>
+  <p class="t-small" style="margin: 16px 0 0; max-width: 60ch">{t("cr.signInNote")}</p>
+</section>

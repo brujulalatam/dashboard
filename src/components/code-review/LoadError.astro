@@ -1,0 +1,21 @@
+---
+/** The API did not answer: say so, and offer the same page again. */
+import { translator } from "@/lib/i18n/translate"
+import type { Lang } from "@/lib/i18n/lang"
+
+interface Props {
+  lang: Lang
+  retryHref: string
+}
+
+const { lang, retryHref } = Astro.props
+const { t } = translator(lang)
+---
+
+<div class="state state-error" role="alert">
+  <p class="state-title">{t("cr.loadError")}</p>
+  <p class="state-hint">{t("cr.loadErrorHint")}</p>
+  <div class="state-actions">
+    <a class="btn-ghost btn-sm btn-inline" href={retryHref}>{t("common.retry")}</a>
+  </div>
+</div>
