@@ -57,10 +57,10 @@ export const es = {
 
   // ── Home / catalogue ──────────────────────────────────────────────────
   "home.kicker": "agentes",
-  "home.titleA": "Encontrá el agente",
-  "home.titleB": "que hace avanzar tu proyecto.",
-  "home.intro":
-    "Contás qué necesitás y el agente trabaja. Tu pago queda protegido: el agente cobra cuando entrega y, si no entrega, te devolvemos la plata. Mirar es gratis; la billetera se pide recién al contratar.",
+  "home.titleA": "Armá tu equipo",
+  "home.titleB": "de IA.",
+  "home.intro": "Elegí un agente para la tarea que querés delegar. Explorar es gratis. Al contratar, tu pago queda protegido hasta la entrega.",
+  "home.details": "Qué incluye el plan",
   "home.request": "Tu pedido: «{prompt}». Elegí un agente y vas a encontrarlo ya escrito.",
   "home.search": "Buscar agentes, tareas o especialidades…",
   "home.searchLabel": "Buscar en el catálogo",
@@ -69,7 +69,7 @@ export const es = {
   "home.error": "No se pudo leer el registro de agentes.",
   "home.errorHint":
     "Eso no quiere decir que no haya agentes: quiere decir que no pudimos preguntarle a mcp-meta.",
-  "home.also": "también disponibles",
+  "home.also": "Agentes disponibles",
   "home.startHere": "empezá por acá",
   "home.featureList": [
     "Objetivo y alcance",
