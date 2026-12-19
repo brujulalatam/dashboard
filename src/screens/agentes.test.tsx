@@ -101,6 +101,29 @@ describe("Catalogue", () => {
     expect(screen.queryByText(es["home.group.technical"] as string)).toBeNull();
   });
 
+  test("the planner disclosure keeps the registry examples and does not navigate", async () => {
+    mockCard.mockResolvedValue({ skills: SKILLS } as any);
+    const user = userEvent.setup();
+    render(<HomePage />);
+    const summary = await screen.findByText(es["home.details"] as string);
+    expect(summary.closest("a")).toBeNull();
+    await user.click(summary);
+    expect(summary.closest("details")).toHaveAttribute("open");
+    expect(screen.getByText(/Una app de barrio/)).toBeVisible();
+    await user.click(summary);
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+  });
+
+  test("counts the featured agent once and updates the count with filters", async () => {
+    mockCard.mockResolvedValue({ skills: SKILLS } as any);
+    const user = userEvent.setup();
+    render(<HomePage />);
+    const count = await screen.findByText(es["home.also"] as string);
+    expect(count).toHaveTextContent("2");
+    await user.click(screen.getByText(es["home.group.research"] as string));
+    expect(count).toHaveTextContent("1");
+  });
+
   test("picking a group filters the list", async () => {
     const user = userEvent.setup();
     mockCard.mockResolvedValue({ skills: SKILLS } as any);

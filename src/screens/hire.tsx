@@ -500,60 +500,13 @@ export default function HirePage() {
 
       {/* Hero — emotive opening. Shown for every step so the user always
           has a sense of place. The stepper underneath shows where they are. */}
-      <section style={{ paddingTop: 56, paddingBottom: 24 }}>
-        <div
-          className="hero-anim"
-          style={{
-            fontSize: 11,
-            fontFamily: "var(--mono)",
-            fontWeight: 500,
-            textTransform: "uppercase",
-            letterSpacing: 1.2,
-            color: "var(--accent)",
-            marginBottom: 16,
-          }}
-        >
-          ✱ {t("hire.eyebrow")}
-        </div>
-        <h1
-          className="hero-anim hero-anim-delay-1"
-          style={{
-            fontSize: 52,
-            fontWeight: 700,
-            letterSpacing: -2,
-            color: "var(--text)",
-            margin: 0,
-            lineHeight: 1.05,
-          }}
-        >
-          {t("hire.titleA")}
+      <section className="workspace-banner is-dark">
+        <div className="section-label hero-anim">{t("hire.eyebrow")}</div>
+        <h1 className="t-hero hero-anim hero-anim-delay-1">
+          <span>{t("hire.titleA")}</span>{" "}
+          <span style={{ color: "var(--moon)" }}>{t("hire.titleB")}</span>
         </h1>
-        <h1
-          className="hero-anim hero-anim-delay-2 text-gradient"
-          style={{
-            fontSize: 52,
-            fontWeight: 700,
-            letterSpacing: -2,
-            margin: 0,
-            marginBottom: 18,
-            lineHeight: 1.05,
-            width: "fit-content",
-          }}
-        >
-          {t("hire.titleB")}
-        </h1>
-        <p
-          className="hero-anim hero-anim-delay-3"
-          style={{
-            fontSize: 16,
-            color: "var(--muted)",
-            maxWidth: 520,
-            lineHeight: 1.6,
-            marginBottom: 32,
-          }}
-        >
-          {t("hire.intro")}
-        </p>
+        <p className="t-intro hero-anim hero-anim-delay-2">{t("hire.intro")}</p>
 
         {/* Where you are in the flow.
             It used to be `hidden md:flex`: on a phone the progress indicator
@@ -983,7 +936,7 @@ export default function HirePage() {
                         gap: 4,
                       }}
                     >
-                      Hire {agent.handle} →
+                      {t("hire.choose")} {agent.handle} →
                     </div>
                   </button>
                 );
@@ -1269,7 +1222,7 @@ export default function HirePage() {
 
       {/* Done */}
       {step === "done" && (
-        <div className="space-y-4">
+        <div className="space-y-4 delivery-panel">
           <div className="font-medium" style={{ color: "var(--text)" }}>{t("hire.complete")}</div>
 
           {result && (

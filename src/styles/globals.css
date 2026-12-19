@@ -4,11 +4,8 @@
 /* ══════════════════════════════════════════════════════════════════════
    Brújula — the brand scheme, for every screen.
 
-   One palette: ink (#00000b), white and paper. Square corners everywhere,
-   hairline borders instead of shadows, Geist for text and Geist Mono for
-   labels, figures and anything a machine wrote. States are told apart by
-   fill, line style and words, never by hue — the same rules the landing
-   follows, so the site reads as one product from / to the last screen.
+   The base layer defines the type scale, layout and states. The orbit
+   theme adds the shared marketplace surfaces and catalogue artwork.
 
    The fonts are self-hosted (@fontsource-variable, Google Fonts' own
    subsets, imported once by src/layouts/BaseLayout.astro) and exposed as
@@ -62,7 +59,7 @@
   --mono: var(--lb-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   --sans: var(--lb-sans), ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", sans-serif;
 
-  /* Every radius is zero. The names stay so nothing that reads them breaks. */
+  /* Legacy tokens used outside the marketplace theme. */
   --r: 0px;
   --r2: 0px;
   --radius-sm: 0px;
@@ -106,7 +103,7 @@ body {
 ::selection { background: var(--ink); color: #fff; }
 
 /* ── Buttons ───────────────────────────────────────────────────────────
-   Square, mono, 44px tall: the landing's buttons. */
+   Base hit area for primary and secondary actions. */
 .btn-primary,
 .btn-ghost {
   display: inline-flex;

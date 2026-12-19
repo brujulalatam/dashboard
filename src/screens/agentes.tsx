@@ -15,6 +15,8 @@
  */
 
 import { useEffect, useMemo, useState } from "react"
+import { Norte } from "@/components/norte"
+import { AgentArt, OrbitIcon } from "@/components/orbit-icon"
 import { Link } from "@/components/link"
 import type { AgentCard } from "@/lib/types"
 import { getAgentCard } from "@/lib/api"
@@ -142,32 +144,34 @@ export default function HomePage() {
   const state = resolveState({ loading, error, empty: shown.length === 0 })
 
   return (
-    <div className="page">
-      <section style={{ paddingTop: 36, paddingBottom: 24 }}>
-        <div className="section-label">{`[ ] ${t("home.kicker")}`}</div>
+    <div className="page catalogue">
+      <section className="catalogue-hero is-dark">
+        <Norte face={state === "loading" ? "thinking" : state === "error" ? "error" : state === "empty" ? "attentive" : query || group ? "ready" : request ? "wink" : "idle"} />
+        <div className="section-label">{t("home.kicker")}</div>
         <h1 className="t-hero">
-          {t("home.titleA")}
-          <br />
-          {t("home.titleB")}
+          {t("home.titleA")} <span>{t("home.titleB")}</span>
         </h1>
         <p className="t-intro">{t("home.intro")}</p>
-        {request?.prompt && (
-          <p className="t-small" data-testid="landing-request" style={{ marginTop: 12, maxWidth: "68ch" }}>
-            {t("home.request", { prompt: request.prompt })}
-          </p>
-        )}
       </section>
+      {request?.prompt && (
+        <p className="request-note" data-testid="landing-request">
+          <OrbitIcon name="spark" />
+          {t("home.request", { prompt: request.prompt })}
+        </p>
+      )}
 
-      <section style={{ marginBottom: 24 }}>
-        <input
-          className="input"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t("home.search")}
-          aria-label={t("home.searchLabel")}
-          style={{ marginBottom: 12 }}
-        />
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      <section className="catalogue-tools">
+        <div className="catalogue-search">
+          <OrbitIcon name="search" />
+          <input
+            className="input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("home.search")}
+            aria-label={t("home.searchLabel")}
+          />
+        </div>
+        <div className="catalogue-filters">
           <button className="chip" aria-pressed={group === null} onClick={() => setGroup(null)}>
             {t("home.all")}
           </button>
@@ -197,18 +201,19 @@ export default function HomePage() {
 
       {state === "ready" && (
         <>
+          <h2 className="catalogue-count" aria-live="polite">
+            {t("home.also")} <span>{shown.length}</span>
+          </h2>
           {featured && <FeaturedCard skill={featured} t={t} tl={tl} />}
 
           {rest.length > 0 && (
             <section style={{ paddingBottom: 60 }}>
-              <div className="section-label" style={{ marginBottom: 14 }}>
-                {`[ ] ${t("home.also")}`}
-              </div>
-              <div className="grid-auto">
+              <div className="skill-grid">
                 {rest.map((s) => (
                   <Link key={s.id} href={destination(s.id)} style={{ textDecoration: "none", color: "inherit" }}>
-                    <div className="card" style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-                      <div className="t-h3">{s.name}</div>
+                    <div className="card skill-card">
+                      <AgentArt id={s.id} tags={s.tags ?? []} />
+                      <h3 className="t-h3">{s.name}</h3>
                       <div className="t-small t-wrap" style={{ flex: 1 }}>{s.description}</div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 12 }}>
                         {(s.tags ?? []).slice(0, 3).map((tag) => (
@@ -237,56 +242,36 @@ function FeaturedCard({
   tl: (k: Key) => string[]
 }) {
   return (
-    <Link href="/pm" style={{ textDecoration: "none", color: "inherit" }}>
-      <section
-        className="card"
-        style={{
-          marginBottom: 32,
-          background: "var(--surface2)",
-          borderColor: "var(--border2)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 10 }}>
-          <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--accent)", textTransform: "uppercase", letterSpacing: ".06em" }}>
-            {t("home.startHere")}
-          </span>
+    <section className="card featured-agent">
+      <Link href="/pm" className="planner-link">
+        <div>
+          <span className="planner-label"><OrbitIcon name="spark" /> {t("home.startHere")}</span>
+          <h3 className="t-h2">{skill.name}</h3>
+          <p className="t-small t-wrap">{skill.description}</p>
         </div>
-        <h2 className="t-h2">{skill.name}</h2>
-        <p className="t-intro t-wrap" style={{ margin: "0 0 18px" }}>{skill.description}</p>
-
-        <div className="grid-auto" style={{ gap: 10, marginBottom: 20 }}>
-          {tl("home.featureList").map((d) => (
-            <div key={d} className="t-small" style={{ display: "flex", gap: 7 }}>
-              <span style={{ color: "var(--accent)" }} aria-hidden="true">·</span>
-              {d}
-            </div>
-          ))}
-        </div>
-
-        {/* Real examples, from the manifest. The old home shipped one that
-            mapped to a capability no agent had, so the most obvious thing to
-            click answered "nobody available for this task right now". */}
-        {skill.examples && skill.examples.length > 0 && (
-          <div style={{ marginBottom: 20 }}>
-            <div className="field-label">{t("home.examples")}</div>
-            {skill.examples.slice(0, 2).map((e) => (
-              <div key={e} className="t-small t-wrap" style={{ color: "var(--dim)", fontStyle: "italic", lineHeight: 1.7 }}>
-                “{e}”
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="card-foot" style={{ borderTopColor: "var(--border2)" }}>
-          {/* Priced like the rest of the catalogue, and labelled for what it
-              is: the other agents take their rate from the registry on
-              chain, and the PM has no entry there. */}
+        <div className="planner-action">
           <span className="price">
             {DEMO_PRICE_USDC} <small>USDC · {t("contract.priceNote")}</small>
           </span>
           <span className="btn-primary btn-sm">{t("home.cta")} →</span>
         </div>
-      </section>
-    </Link>
+      </Link>
+      <details>
+        <summary>{t("home.details")}</summary>
+        <div className="planner-details">
+          <ul>
+            {tl("home.featureList").map((d) => <li key={d}>{d}</li>)}
+          </ul>
+          {skill.examples && skill.examples.length > 0 && (
+            <div>
+              <div className="field-label">{t("home.examples")}</div>
+              {skill.examples.slice(0, 2).map((e) => (
+                <p key={e} className="t-wrap">“{e}”</p>
+              ))}
+            </div>
+          )}
+        </div>
+      </details>
+    </section>
   )
 }

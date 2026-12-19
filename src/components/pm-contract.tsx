@@ -49,8 +49,8 @@ export function PmContract({ onStart }: { onStart: () => void }) {
 
   return (
     <div className="page">
-      <section style={{ paddingBottom: 20 }}>
-        <div className="section-label">{`[ ] ${t("contract.kicker")}`}</div>
+      <section className="workspace-banner is-dark">
+        <div className="section-label">{t("contract.kicker")}</div>
         <h1 className="t-hero">{t("contract.title")}</h1>
         <p className="t-intro">{t("contract.intro")}</p>
       </section>

@@ -10,6 +10,7 @@
 
 import { Link } from "@/components/link"
 import type { ReactNode } from "react"
+import { Norte } from "@/components/norte"
 import { BrujulaWordmark } from "@/components/logo/BrujulaWordmark"
 import { BrandLines } from "@/components/logo/BrandLines"
 import { LangSwitch } from "@/components/lang-switch"
@@ -30,7 +31,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
 
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
           <Link href={landingUrl("/")} aria-label={t("common.home")} style={{ color: "#fff", textDecoration: "none" }}>
-            <BrujulaWordmark height={20} color="#fff" title="" />
+            <BrujulaWordmark className="auth-mark" height={32} color="#fff" title="" />
           </Link>
           <span style={{ fontFamily: "var(--mono)", fontSize: 10, letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--dim)" }}>
             <span aria-hidden="true" style={{ color: "#fff" }}>■ </span>
@@ -39,12 +40,13 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         </div>
 
         <div style={{ maxWidth: 520 }}>
+          <Norte />
           <p className="section-label">
-            <span style={{ color: "#fff" }}>[ ]</span> {t("auth.welcome")}
+            {t("auth.welcome")}
           </p>
           <h1>
             {t("auth.heroA")}{" "}
-            <span style={{ color: "var(--dim)" }}>
+            <span style={{ color: "var(--moon)" }}>
               {t("auth.heroB")} {t("auth.heroC")}
             </span>
           </h1>

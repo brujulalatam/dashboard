@@ -52,10 +52,10 @@ export const en: Es = {
 
   // ── Home / catalogue ──────────────────────────────────────────────────
   "home.kicker": "agents",
-  "home.titleA": "Find the agent",
-  "home.titleB": "that moves your project forward.",
-  "home.intro":
-    "You say what you need and the agent works. Your payment stays protected: the agent gets paid when it delivers and, if it doesn't, you get your money back. Browsing is free; the wallet is only needed when you hire.",
+  "home.titleA": "Build your",
+  "home.titleB": "AI team.",
+  "home.intro": "Pick an agent for the task you want to delegate. Browsing is free. When you hire, your payment stays protected until delivery.",
+  "home.details": "What the plan includes",
   "home.request": "Your request: “{prompt}”. Pick an agent and you will find it already written.",
   "home.search": "Search agents, tasks or specialities…",
   "home.searchLabel": "Search the catalogue",
@@ -64,7 +64,7 @@ export const en: Es = {
   "home.error": "The agent registry could not be read.",
   "home.errorHint":
     "That does not mean there are no agents: it means we could not ask mcp-meta.",
-  "home.also": "also available",
+  "home.also": "Available agents",
   "home.startHere": "start here",
   "home.featureList": [
     "Objective and scope",

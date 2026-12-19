@@ -124,8 +124,8 @@ export default function VerifyPage() {
 
   return (
     <div className="page">
-      <section style={{ paddingTop: 12, paddingBottom: 20 }}>
-        <div className="section-label">{`[ ] ${t("verify.kicker")}`}</div>
+      <section className="workspace-banner is-dark">
+        <div className="section-label">{t("verify.kicker")}</div>
         <h1 className="t-hero">{t("verify.title")}</h1>
         <p className="t-intro">{t("verify.intro")}</p>
       </section>

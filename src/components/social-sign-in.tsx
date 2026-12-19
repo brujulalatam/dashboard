@@ -241,7 +241,7 @@ export function SocialSignIn({ onDone }: { onDone: (result: SignedIn) => void | 
       )}
 
       {providers && providers.sources.length > 0 && (
-        <div style={{ display: "grid", border: "1px solid var(--border2)" }}>
+        <div className="provider-list">
           {providers.sources.map((s, i) => {
             const waiting = phase.kind === "popup" && phase.source === s.id
             return (
@@ -267,7 +267,7 @@ export function SocialSignIn({ onDone }: { onDone: (result: SignedIn) => void | 
       {providers?.email && (
         <>
           <Divider>{t("social.emailDivider")}</Divider>
-          <form onSubmit={sendCode} style={{ display: "flex", gap: 0 }}>
+          <form onSubmit={sendCode} className="email-row">
             <label htmlFor="social-email" className="sr-only">
               {t("social.emailLabel")}
             </label>
@@ -280,7 +280,7 @@ export function SocialSignIn({ onDone }: { onDone: (result: SignedIn) => void | 
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               disabled={disabled}
-              style={{ borderRight: 0, minHeight: 44 }}
+              style={{ minHeight: 44 }}
             />
             <button className="btn-primary" type="submit" disabled={disabled} style={{ width: "auto", flexShrink: 0 }}>
               {phase.kind === "popup" && phase.source === "email" ? (
