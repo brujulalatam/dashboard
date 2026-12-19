@@ -233,8 +233,8 @@ export default function PmPage() {
       <div className="page">
         <DemoNotice short />
         <ContractState contract={contract} />
-        <section style={{ paddingBottom: 22 }}>
-          <div className="section-label">{`[ ] ${t("pm.wsKicker")}`}</div>
+        <section className="workspace-banner is-dark">
+          <div className="section-label">{t("pm.wsKicker")}</div>
           <h1 className="t-hero">{t("pm.title")}</h1>
           <p className="t-intro">{t("pm.intro")}</p>
         </section>
@@ -325,8 +325,8 @@ export default function PmPage() {
   return (
     <div className="page">
       <DemoNotice short />
-      <section style={{ paddingBottom: 20 }}>
-        <div className="section-label">{`[ ] ${t("pm.reviewKicker")}`}</div>
+      <section className="workspace-banner is-dark">
+        <div className="section-label">{t("pm.reviewKicker")}</div>
         <h1 className="t-h2">{t("pm.docTitle")}</h1>
         <p className="t-intro">{t("pm.reviewIntro")}</p>
       </section>

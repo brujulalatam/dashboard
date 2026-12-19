@@ -175,8 +175,8 @@ export default function EscrowsPage() {
 
   return (
     <div className="page">
-      <section style={{ paddingTop: 12, paddingBottom: 20 }}>
-        <div className="section-label">{`[ ] ${t("escrows.kicker")}`}</div>
+      <section className="workspace-banner is-dark">
+        <div className="section-label">{t("escrows.kicker")}</div>
         <h1 className="t-hero">{t("escrows.title")}</h1>
         <p className="t-intro">{t("escrows.intro")}</p>
       </section>
