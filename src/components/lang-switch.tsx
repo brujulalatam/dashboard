@@ -17,6 +17,7 @@ export function LangSwitch() {
   return (
     <div
       role="group"
+      className="language-toggle"
       aria-label={t("common.language")}
       style={{ display: "flex", border: "1px solid var(--border2)", flexShrink: 0 }}
     >
@@ -38,7 +39,7 @@ export function LangSwitch() {
               letterSpacing: ".06em",
               padding: "5px 9px",
               border: "none",
-              borderRadius: 0,
+              borderRadius: 99,
               cursor: "pointer",
               background: active ? "var(--text)" : "transparent",
               color: active ? "var(--surface)" : "var(--dim)",

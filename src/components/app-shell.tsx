@@ -2,8 +2,7 @@
  * The application frame: sidebar, topbar, content.
  *
  * A fixed 248px rail with the account block pinned to its bottom, and a
- * topbar with breadcrumb and avatar. The brand's board: white surfaces on
- * paper, ink for what is active, hairlines, square corners, pixel icons.
+ * topbar with breadcrumb and avatar.
  *
  * Sections that do not exist yet are shown and disabled, marked "Pronto",
  * exactly as the prototype does. It is more honest than hiding them and it
@@ -13,8 +12,10 @@
 import { Link } from "@/components/link"
 import { usePathname, useRouter } from "@/lib/navigation"
 import { useEffect, useState, type ReactNode } from "react"
+import { BrujulaMark } from "@/components/logo/BrujulaMark"
+import { OrbitIcon } from "@/components/orbit-icon"
 import { BrujulaWordmark } from "@/components/logo/BrujulaWordmark"
-import { Px, type IconName } from "@/components/px"
+import type { IconName } from "@/components/px"
 import { LangSwitch } from "@/components/lang-switch"
 import { EscrowBar } from "@/components/escrow-bar"
 import { getProfile, signOut } from "@/lib/account"
@@ -119,9 +120,9 @@ export function AppShell({ address, children }: { address: string | null; childr
 
   return (
     <div className="app-shell">
-      <aside className="app-sidebar">
+      <aside className="app-sidebar is-dark">
         <Link href="/agentes" style={{ textDecoration: "none", color: "var(--text)", padding: "0 10px" }}>
-          <BrujulaWordmark height={18} />
+          <BrujulaWordmark height={34} />
         </Link>
 
         <div>
@@ -129,7 +130,7 @@ export function AppShell({ address, children }: { address: string | null; childr
           <nav className="side-nav" aria-label={t("nav.label")}>
             {SECTIONS.map((s) => (
               <Link key={s.href} href={s.href} aria-current={isSectionActive(s.href, pathname) ? "page" : undefined}>
-                <span className="side-ico" aria-hidden="true"><Px name={s.icon} size={13} /></span>
+                <span className="side-ico" aria-hidden="true"><OrbitIcon name={s.icon} /></span>
                 {t(s.key)}
               </Link>
             ))}
@@ -141,7 +142,7 @@ export function AppShell({ address, children }: { address: string | null; childr
           <nav className="side-nav">
             {COMING.map(({ key, icon }) => (
               <button key={key} disabled>
-                <span className="side-ico" aria-hidden="true"><Px name={icon} size={13} /></span>
+                <span className="side-ico" aria-hidden="true"><OrbitIcon name={icon} /></span>
                 {t(key)}
                 <span className="badge-soon">{t("auth.soon")}</span>
               </button>
@@ -216,14 +217,15 @@ export function AppShell({ address, children }: { address: string | null; childr
 
       <main className="app-main">
         <header className={address ? "app-topbar" : "app-topbar is-guest"}>
+          <Link className="mobile-brand" href={landingUrl("/")} aria-label={t("common.home")}><BrujulaMark size={30} /></Link>
           <div className="breadcrumb">
             {t("nav.platform")}
             <span className="sep">/</span>
             {current ? t(current.key) : t("nav.agents")}
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <div className="top-actions">
             <LangSwitch />
-            <span className="status-pill"><span aria-hidden="true">■</span> {NETWORK}</span>
+            <span className="status-pill"><i aria-hidden="true" /> {NETWORK}</span>
             {address ? (
               <span className="avatar" title={name || short}>{initial}</span>
             ) : (
@@ -269,7 +271,7 @@ function GuestBox({ pathname }: { pathname: string }) {
       <Link
         href={`/login?volver=${encodeURIComponent(pathname)}`}
         className="btn-primary btn-sm"
-        style={{ display: "block", textAlign: "center", textDecoration: "none" }}
+        style={{ width: "100%" }}
       >
         {t("shell.guestConnect")}
       </Link>
