@@ -23,7 +23,7 @@ const challenge = {
   expires_at: now + 300,
 }
 test("passes the exact backend message to the signer", () => {
-  expect(signInMessage(challenge, address, origin, now)).toBe(message)
+  expect(signInMessage(challenge, address, origin, "testnet", now)).toBe(message)
 })
 test("rejects mismatched wallet, origin, network, nonce, content or lifetime", () => {
   for (const patch of [
@@ -33,8 +33,8 @@ test("rejects mismatched wallet, origin, network, nonce, content or lifetime", (
     { nonce: "ab" },
     { expires_at: now + 301 },
   ])
-    expect(() => signInMessage({ ...challenge, ...patch }, address, origin, now)).toThrow()
-  expect(() => signInMessage(challenge, address + "X", origin, now)).toThrow()
-  expect(() => signInMessage(challenge, address, origin, now + 300)).toThrow()
-  expect(() => signInMessage(challenge, address, origin, now - 31)).toThrow()
+    expect(() => signInMessage({ ...challenge, ...patch }, address, origin, "testnet", now)).toThrow()
+  expect(() => signInMessage(challenge, address + "X", origin, "testnet", now)).toThrow()
+  expect(() => signInMessage(challenge, address, origin, "testnet", now + 300)).toThrow()
+  expect(() => signInMessage(challenge, address, origin, "testnet", now - 31)).toThrow()
 })

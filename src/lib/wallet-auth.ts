@@ -15,14 +15,15 @@
  */
 
 import { getSavedWallet, signMessage, getPublicKey } from "@/lib/wallet";
+import { marketplaceNetwork } from "@/lib/stellar-env";
 import { signInMessage } from "@/lib/sep53";
 import { MARKETPLACE_URL, STELLAR_NETWORK } from "@/lib/env";
 
 const MARKETPLACE_API = MARKETPLACE_URL;
 
-const SESSION_KEY = "wallet_session_jwt_sep53";
-const ADDRESS_KEY = "wallet_session_address";
-const SESSION_EXP_KEY = "wallet_session_jwt_sep53_exp";
+const SESSION_KEY = "wallet_session_jwt_sep53:" + STELLAR_NETWORK;
+const ADDRESS_KEY = "wallet_session_address:" + STELLAR_NETWORK;
+const SESSION_EXP_KEY = "wallet_session_jwt_sep53_exp:" + STELLAR_NETWORK;
 const EXPIRY_SAFETY_MARGIN_SECONDS = 30;
 
 function getCachedToken(): string | null {
@@ -67,14 +68,14 @@ export async function clearSessionToken(): Promise<void> {
 const exchanges = new Map<string, Promise<string>>();
 
 async function exchange(publicKey: string): Promise<string> {
-  if (STELLAR_NETWORK !== "TESTNET") throw new Error("Switch to Stellar Testnet");
+  const network = marketplaceNetwork();
   const origin = window.location.origin;
   const params = new URLSearchParams({ public_key: publicKey, audience: origin });
   const response = await fetch(MARKETPLACE_API + "/api/auth/sep53-challenge?" + params, {
     cache: "no-store",
   });
   if (!response.ok) throw new Error("Stellar challenge HTTP " + response.status);
-  const message = signInMessage(await response.json(), publicKey, origin);
+  const message = signInMessage(await response.json(), publicKey, origin, network);
   const signature = await signMessage(message, publicKey);
   if (getSavedWallet() !== publicKey) throw new Error("Wallet changed during sign-in");
 

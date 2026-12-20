@@ -3,12 +3,13 @@ export function signInMessage(
   challenge: Record<string, unknown>,
   address: string,
   origin: string,
+  expectedNetwork: "testnet" | "public",
   now = Math.floor(Date.now() / 1000),
 ): string {
   const { message, audience, network, nonce, issued_at: issued, expires_at: expires } = challenge
   if (
     audience !== origin ||
-    network !== "testnet" ||
+    network !== expectedNetwork ||
     typeof nonce !== "string" ||
     !/^[0-9a-f]{64}$/.test(nonce) ||
     typeof issued !== "number" ||
@@ -27,7 +28,7 @@ export function signInMessage(
     address,
     "",
     "Audience: " + origin,
-    "Network: testnet",
+    "Network: " + expectedNetwork,
     "Nonce: " + nonce,
     "Issued At: " + iso(issued),
     "Expiration Time: " + iso(expires),

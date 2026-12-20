@@ -2,6 +2,15 @@ import { useI18n } from "@/lib/i18n"
 import { realAgents, localDemo, testnetPreview } from "@/lib/local-demo"
 import { displayPrice, type Listing } from "@/lib/registry"
 
+export function agentDestination(handle: string, from: "catalogue" | "detail") {
+  if (localDemo || testnetPreview)
+    return from === "catalogue" ? agentUrl(handle) : "/hire?agent=" + encodeURIComponent(handle)
+  if (handle === "pm-planner") return "/pm"
+  if (handle === "adr-debate") return "/debate"
+  if (handle.startsWith("knowledge-")) return "/knowledge"
+  return "/hire"
+}
+
 export const agentUrl = (handle: string) => "/explore?agent=" + encodeURIComponent(handle)
 
 export function MarketNotice({

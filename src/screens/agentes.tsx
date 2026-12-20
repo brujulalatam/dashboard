@@ -4,7 +4,7 @@ import { AgentArt, OrbitIcon } from "@/components/orbit-icon"
 import { Link } from "@/components/link"
 import { useCatalogue } from "@/lib/use-catalogue"
 import { type Listing } from "@/lib/registry"
-import { MarketNotice, AgentStats, agentUrl } from "@/components/agent-record"
+import { MarketNotice, AgentStats, agentDestination } from "@/components/agent-record"
 import { useI18n, type Key } from "@/lib/i18n"
 import { EmptyState, ErrorState, Loading, resolveState } from "@/components/ui/states"
 
@@ -196,7 +196,7 @@ export default function HomePage() {
             <section style={{ paddingBottom: 60 }}>
               <div className="skill-grid">
                 {rest.map((s) => (
-                  <Link key={s.id} href={agentUrl(s.id)} style={{ textDecoration: "none", color: "inherit" }}>
+                  <Link key={s.id} href={agentDestination(s.id, "catalogue")} style={{ textDecoration: "none", color: "inherit" }}>
                     <div className="card skill-card">
                       <AgentArt id={s.id} tags={s.tags ?? []} />
                       <h3 className="t-h3">{s.name}</h3>
@@ -227,7 +227,7 @@ export default function HomePage() {
 function FeaturedCard({ skill, t, tl }: { skill: Listing; t: (k: Key) => string; tl: (k: Key) => string[] }) {
   return (
     <section className="card featured-agent">
-      <Link href={agentUrl(skill.id)} className="planner-link">
+      <Link href={agentDestination(skill.id, "catalogue")} className="planner-link">
         <div>
           <span className="planner-label">
             <OrbitIcon name="spark" /> {t("home.startHere")}

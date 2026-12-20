@@ -10,7 +10,7 @@ import { Link } from "@/components/link"
 import { Loading } from "@/components/ui/states"
 import { useCatalogue } from "@/lib/use-catalogue"
 import { displayPrice, type Listing } from "@/lib/registry"
-import { allowed, units, type Order, type Action } from "@/lib/escrow-demo"
+import { allowed, isOpen, paymentTotals, units, type Order, type Action } from "@/lib/escrow-demo"
 import { confirmTerms, ledger, simulate, type Ledger } from "@/lib/escrow-client"
 
 const money = (v: bigint) => displayPrice(String(v)) + " USDC"
@@ -335,7 +335,7 @@ function Payment({ o, busy, run }: { o: Order; busy: boolean; run: ReturnType<ty
     (a) => !realAgents || o.deliveries.length === o.shares.length || !["approve", "settle_team"].includes(a),
   )
   const due = o.status === "Funded" ? o.deadline_unix : o.closes
-  const open = ["Funded", "Submitted", "Disputed"].includes(o.status)
+  const open = isOpen(o.status)
   const current = action && actions.includes(action) ? action : undefined
   const amount = refund.replace(",", ".")
   return (
@@ -356,7 +356,7 @@ function Payment({ o, busy, run }: { o: Order; busy: boolean; run: ReturnType<ty
       ))}
       {!open && (
         <p>
-          {t("pay.return")} · {displayPrice(String(units(o.refund)))}
+          {t("pay.return")} · {o.refund === undefined ? t("common.unavailable") : displayPrice(String(units(o.refund)))}
         </p>
       )}
       <Link className="market-link" href={"/dashboard?task_id=" + encodeURIComponent(o.task_id)}>
@@ -508,8 +508,7 @@ export default function LocalPayments() {
   const { t } = useI18n()
   const { data, busy, run, feedback } = usePayments()
   const orders = data?.escrows ?? []
-  const locked = orders.reduce((n, o) => n + (o.payouts ? 0n : units(o.amount_usdc)), 0n)
-  const paid = orders.flatMap((o) => o.payouts ?? []).reduce((n, p) => n + units(p), 0n)
+  const { locked, paid } = paymentTotals(orders)
   return (
     <div className="page catalogue">
       <div className="pay-row">
@@ -536,7 +535,7 @@ export default function LocalPayments() {
               </div>
               <div>
                 <dt>{t("pay.paid")}</dt>
-                <dd>{money(paid)}</dd>
+                <dd>{paid === undefined ? t("common.unavailable") : money(paid)}</dd>
               </div>
             </dl>
           </div>

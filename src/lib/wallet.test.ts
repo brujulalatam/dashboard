@@ -164,3 +164,20 @@ describe("SEP-53", () => {
     );
   });
 });
+
+test("PUBLIC builds accept only the public network passphrase for message signing", async () => {
+  vi.stubEnv("PUBLIC_STELLAR_NETWORK", "PUBLIC");
+  try {
+    const { signMessage } = await import("@/lib/wallet");
+    const passphrase = "Public Global Stellar Network ; September 2015";
+    mockNetwork.mockResolvedValueOnce({ networkPassphrase: "Test SDF Network ; September 2015" });
+    await expect(signMessage("challenge", "GCLIENT")).rejects.toThrow("Mainnet");
+    expect(mockSignMessage).not.toHaveBeenCalled();
+    mockNetwork.mockResolvedValueOnce({ networkPassphrase: passphrase });
+    mockSignMessage.mockResolvedValueOnce({ signedMessage: "signed", signerAddress: "GCLIENT" });
+    await expect(signMessage("challenge", "GCLIENT")).resolves.toBe("signed");
+    expect(mockSignMessage).toHaveBeenCalledWith("challenge", { address: "GCLIENT", networkPassphrase: passphrase });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

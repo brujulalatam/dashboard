@@ -7,7 +7,7 @@ import { EXPLORER_URL } from "@/lib/env"
 import { Link } from "@/components/link"
 import { useCatalogue } from "@/lib/use-catalogue"
 import type { Listing } from "@/lib/registry"
-import { MarketNotice, AgentStats, agentUrl } from "@/components/agent-record"
+import { MarketNotice, AgentStats, agentUrl, agentDestination } from "@/components/agent-record"
 import { EmptyState, ErrorState, Loading } from "@/components/ui/states"
 import { readPendingRequest } from "@/lib/request-handoff"
 
@@ -142,7 +142,7 @@ export default function ExplorePage({ preview = false }: { preview?: boolean } =
               (preview ? (
                 <Draft agent={s} />
               ) : (
-                <Link className="btn-primary btn-sm" href={"/hire?agent=" + encodeURIComponent(s.id)}>
+                <Link className="btn-primary btn-sm" href={agentDestination(s.id, "detail")}>
                   {t("market.select")} →
                 </Link>
               ))

@@ -77,7 +77,7 @@ describe("Catalogue", () => {
     expect(screen.queryByText("Leftover")).toBeNull();
   });
 
-  test("the PM is featured and links to its registry record", async () => {
+  test("the featured planner links to the working PM flow", async () => {
     mockCard.mockResolvedValue({ skills: SKILLS } as any);
     render(<HomePage />);
 
@@ -85,7 +85,7 @@ describe("Catalogue", () => {
       expect(screen.getByText(es["home.startHere"] as string)).toBeInTheDocument();
     });
     const featured = screen.getByText("PM Planner").closest("a");
-    expect(featured).toHaveAttribute("href", "/explore?agent=pm-planner");
+    expect(featured).toHaveAttribute("href", "/pm");
   });
 
   /**

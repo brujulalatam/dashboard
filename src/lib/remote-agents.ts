@@ -75,7 +75,7 @@ async function login(source: string, current: () => Promise<string>) {
     const challenge = await request(
       "auth/sep53-challenge?" + new URLSearchParams({ public_key: source, audience }),
     )
-    const message = signInMessage(await challenge.json(), source, audience)
+    const message = signInMessage(await challenge.json(), source, audience, "testnet")
     const { signMessage } = await import("@stellar/freighter-api")
     if ((await current()) !== source) throw Error("account")
     const signed = await signMessage(message, { address: source, networkPassphrase: Networks.TESTNET })

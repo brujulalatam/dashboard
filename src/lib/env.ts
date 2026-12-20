@@ -11,6 +11,8 @@
  * services; `.env.example` lists the local ones.
  */
 
+import { STELLAR_NETWORK } from "@/lib/stellar-env"
+
 function url(value: string | undefined, fallback: string): string {
   return (value?.trim() || fallback).replace(/\/+$/, "")
 }
@@ -34,10 +36,10 @@ export const LANDING_URL = url(import.meta.env.PUBLIC_LANDING_URL, "https://agen
 export const APP_URL = url(import.meta.env.PUBLIC_APP_URL, "https://app.agentbrujula.com")
 
 /** "TESTNET" (default) or "PUBLIC". */
-export const STELLAR_NETWORK = import.meta.env.PUBLIC_STELLAR_NETWORK?.trim() || "TESTNET"
+export { STELLAR_NETWORK }
 
 /** True when the app runs on Stellar mainnet. */
-export const IS_MAINNET = STELLAR_NETWORK.toUpperCase() === "PUBLIC"
+export const IS_MAINNET = STELLAR_NETWORK === "PUBLIC"
 
 /** The network's name as people read it. */
 export const NETWORK_LABEL = IS_MAINNET ? "Mainnet" : "Testnet"

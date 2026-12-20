@@ -128,6 +128,18 @@ export function allocations(shares: bigint[], refund: bigint) {
   return parts.map((n, i) => n + (BigInt(i) < dust ? 1n : 0n))
 }
 
+// A resolved order can reflect arbitration, mutual agreement or a timeout.
+// The stored status alone does not specify the distribution.
+export function settlementRefund(status: Status, amount: bigint, close?: ActivityEvent) {
+  if (status === "Released") return 0n
+  if (status === "Refunded") return amount
+  if (status !== "Resolved" || close?.name !== "escrow_resolved") return undefined
+  const { client_amount: refund, agent_amount: paid } = close.body
+  if (typeof refund !== "bigint" || refund < 0n || refund > amount || paid !== amount - refund)
+    return undefined
+  return refund
+}
+
 export async function activity(signal: AbortSignal, task = "", agent = "") {
   if (!StrKey.isValidContract(registry) || registry === contract) throw Error("Invalid registry")
   const events = await recent(signal)
@@ -164,13 +176,7 @@ export async function activity(signal: AbortSignal, task = "", agent = "") {
       }
     })
     if (shares.reduce((n, s) => n + s.amount, 0n) !== amount) throw Error("Shares mismatch")
-    const refund = status === "Released" ? 0n : status === "Refunded" ? amount : close?.body.client_amount
-    if (
-      status === "Resolved" &&
-      close &&
-      (refund === undefined || close.body.agent_amount !== amount - refund)
-    )
-      throw Error("Inconsistent settlement")
+    const refund = settlementRefund(status, amount, close)
     const payouts =
       refund === undefined
         ? undefined

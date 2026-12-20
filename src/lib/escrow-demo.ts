@@ -34,7 +34,7 @@ export type Order = Terms & {
   closes: number
   now: number
   deliveries: { handle: string; output: string; json: string; zip: string; evidence_hash: string }[]
-  refund: string
+  refund?: string
   payouts?: string[]
   reason?: string
   history: string[]
@@ -44,6 +44,18 @@ export function units(value: string) {
   const [whole, part = ""] = value.split(".")
   return BigInt(whole + part.padEnd(7, "0"))
 }
+export function isOpen(status: Order["status"]) {
+  return status === "Funded" || status === "Submitted" || status === "Disputed"
+}
+
+export function paymentTotals(orders: Order[]) {
+  const locked = orders.reduce((n, o) => n + (isOpen(o.status) ? units(o.amount_usdc) : 0n), 0n)
+  const paid = orders.some((o) => !isOpen(o.status) && !o.payouts)
+    ? undefined
+    : orders.flatMap((o) => o.payouts ?? []).reduce((n, p) => n + units(p), 0n)
+  return { locked, paid }
+}
+
 export function allowed(order: Order): Action[] {
   switch (order.status) {
     case "Funded":

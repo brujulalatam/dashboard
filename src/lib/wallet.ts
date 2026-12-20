@@ -9,7 +9,7 @@
  * session challenge and the hire flow need no second code path.
  */
 
-import { STELLAR_NETWORK } from "@/lib/stellar-env";
+import { marketplaceNetwork, STELLAR_NETWORK } from "@/lib/stellar-env";
 import {
   deactivateLocalWallet,
   getActiveLocalAddress,
@@ -117,7 +117,9 @@ export async function signMessage(message: string, address?: string): Promise<st
   await ensureInit();
   const { StellarWalletsKit, Networks } = await import("@creit.tech/stellar-wallets-kit");
   const network = await StellarWalletsKit.getNetwork();
-  if (network.networkPassphrase !== PASSPHRASE.TESTNET) throw new Error("Switch your wallet to Stellar Testnet");
+  const isPublic = marketplaceNetwork() === "public";
+  if (network.networkPassphrase !== (isPublic ? PASSPHRASE.PUBLIC : PASSPHRASE.TESTNET))
+    throw new Error("Switch your wallet to Stellar " + (isPublic ? "Mainnet" : "Testnet"));
   const { signedMessage, signerAddress } = await StellarWalletsKit.signMessage(message, {
     address,
     networkPassphrase: STELLAR_NETWORK === "PUBLIC" ? Networks.PUBLIC : Networks.TESTNET,

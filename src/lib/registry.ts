@@ -1,6 +1,7 @@
 import { realAgents } from "@/lib/local-demo"
 import { verifyDeployment, verifyAgents } from "@/lib/remote-agents"
-import { MARKETPLACE_URL, STELLAR_NETWORK } from "@/lib/env"
+import { MARKETPLACE_URL } from "@/lib/env"
+import { marketplaceNetwork } from "@/lib/stellar-env"
 import type { Skill } from "@/lib/types"
 
 export interface RegistryAgent {
@@ -56,11 +57,11 @@ async function read(path: string, signal: AbortSignal) {
   return response.json()
 }
 export async function readRegistry(signal: AbortSignal, handle?: string) {
-  if (STELLAR_NETWORK !== "TESTNET") throw Error("Testnet required")
+  const network = marketplaceNetwork()
   const config = await read("config", signal)
   if (realAgents) verifyDeployment(config)
   const contract: string = config.registry_contract
-  if (config.network !== "testnet" || !/^C[A-Z2-7]{55}$/.test(contract))
+  if (config.network !== network || !/^C[A-Z2-7]{55}$/.test(contract))
     throw Error("Invalid Registry configuration")
   if (handle !== undefined) {
     if (!validHandle(handle)) return { contract, agents: [] }

@@ -6,7 +6,7 @@ import HirePage from "@/screens/hire"
 
 function HireEntry() {
   const selected = useSearchParams().has("agent")
-  if (selected || localDemo || testnetPreview) return <ExplorePage preview={selected} />
+  if (localDemo || testnetPreview) return <ExplorePage preview={selected} />
   return <HirePage />
 }
 export default appIsland(HireEntry)

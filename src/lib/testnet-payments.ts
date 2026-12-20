@@ -13,7 +13,7 @@ import { realAgents, testnetPreview } from "@/lib/local-demo"
 import { remoteBuild, remoteExecute, forgetRemote } from "@/lib/remote-agents"
 import { contract, readEntries, rpcRequest } from "@/lib/evidence-rpc"
 import { displayPrice } from "@/lib/registry"
-import { allocations } from "@/lib/public-activity"
+import { allocations, recent, settlementRefund } from "@/lib/public-activity"
 import { hex, sha256 } from "@/lib/evidence"
 import { envelope, type Terms, type Action, type Order } from "@/lib/escrow-demo"
 const digest = (value: string) => sha256(new TextEncoder().encode(value))
@@ -113,13 +113,18 @@ export async function liveLedger() {
     ? (await r.json()).balances
     : []
   const balance = balances.find((b) => b.asset_code === "USDC" && b.asset_issuer === issuer)?.balance ?? "0"
+  const needsEvents = Array.from(entries.values()).some(
+    (c) => c.client === source && c.status[0] === "Resolved",
+  )
+  // Missing RPC history must not hide balances or imply a 50/50 settlement.
+  const events = needsEvents ? await recent(signal).catch(() => []) : []
   const escrows: Order[] = []
   for (const [task_id, c] of entries) {
     if (c.client !== source) continue
     const status = c.status[0]
     const row = rows[task_id]
-    const refund = status === "Refunded" ? c.amount : status === "Resolved" ? c.amount - c.amount / 2n : 0n
-    const closed = ["Released", "Resolved", "Refunded"].includes(status)
+    const close = events.find((e) => e.subject === task_id && e.name === "escrow_resolved")
+    const refund = settlementRefund(status, c.amount, close)
     escrows.push({
       task_id,
       client: source,
@@ -138,8 +143,8 @@ export async function liveLedger() {
       deliveries: (realAgents ? (packages.get(source + ":" + task_id) ?? []) : row.deliveries).filter((d) =>
         c.payees.some((p) => p.handle === d.handle && p.evidence && hex(p.evidence) === d.evidence_hash),
       ),
-      refund: price(refund),
-      payouts: closed
+      refund: refund === undefined ? undefined : price(refund),
+      payouts: refund !== undefined
         ? allocations(
             c.payees.map((p) => p.amount),
             refund,

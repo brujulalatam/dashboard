@@ -115,6 +115,7 @@ vi.mock("@/lib/wallet-auth", () => ({
 }));
 
 vi.mock("@/lib/stellar-env", () => ({
+  STELLAR_NETWORK: "TESTNET",
   HORIZON_URL: "https://horizon-testnet.stellar.org",
   EXPLORER_BASE: "https://stellar.expert/explorer/testnet",
 }));
