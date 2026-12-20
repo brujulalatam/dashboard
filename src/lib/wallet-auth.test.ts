@@ -1,4 +1,4 @@
-import { clearSessionToken, getWalletAuthHeader } from "@/lib/wallet-auth"
+import { clearSessionToken, getWalletAuthHeader, walletAuthFetch } from "@/lib/wallet-auth"
 import { getPublicKey, getSavedWallet, signMessage } from "@/lib/wallet"
 
 vi.mock("@/lib/wallet", () => ({
@@ -71,4 +71,88 @@ it("does not prompt or send a challenge if the extension has no active account",
   await expect(getWalletAuthHeader()).rejects.toThrow()
   expect(signMessage).not.toHaveBeenCalled()
   expect(request).not.toHaveBeenCalled()
+})
+
+function gate() {
+  let open!: () => void
+  const wait = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  return { wait, open }
+}
+
+async function rejectedSession(replacement = "fresh") {
+  await getWalletAuthHeader()
+  vi.clearAllMocks()
+  const late = gate()
+  const sent = gate()
+  const headers: string[] = []
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/api/auth/session")) return Response.json({ token: replacement, expires_in: 3600 })
+    if (!url.startsWith("/protected")) return request(url, init)
+    const auth = new Headers(init.headers).get("Authorization")!
+    headers.push(auth)
+    if (headers.length <= 2 && auth === "Bearer fixture") {
+      if (url === "/protected/late") {
+        sent.open()
+        await late.wait
+      }
+      return new Response(null, { status: 401 })
+    }
+    return new Response(null, { status: url === "/protected/denied" ? 401 : 200 })
+  })
+  const delayed = walletAuthFetch("/protected/late")
+  await sent.wait
+  return { delayed, late, headers }
+}
+
+it("joins an in-flight signature when another request receives a 401", async () => {
+  const { delayed, late, headers } = await rejectedSession()
+  const signing = gate()
+  const finish = gate()
+  vi.mocked(signMessage).mockImplementationOnce(async () => {
+    signing.open()
+    await finish.wait
+    return "signed"
+  })
+  const first = walletAuthFetch("/protected/first")
+  await signing.wait
+  late.open()
+  // Let the second 401 run while the wallet prompt is still open.
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  finish.open()
+  const responses = await Promise.all([first, delayed])
+  expect(responses.map((r) => r.status)).toEqual([200, 200])
+  expect(headers).toEqual(["Bearer fixture", "Bearer fixture", "Bearer fresh", "Bearer fresh"])
+  expect(signMessage).toHaveBeenCalledOnce()
+  expect(request.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(1)
+})
+
+it.each(["fresh", "fixture"])(
+  "keeps the replacement token (%s) on a late 401 and retries once",
+  async (token) => {
+    const { delayed, late, headers } = await rejectedSession(token)
+    expect((await walletAuthFetch("/protected/denied")).status).toBe(401)
+    late.open()
+    expect((await delayed).status).toBe(200)
+    expect(headers).toHaveLength(4)
+    expect(signMessage).toHaveBeenCalledOnce()
+  },
+)
+
+it("does not sign back in on a late 401 after logout", async () => {
+  const { delayed, late } = await rejectedSession()
+  await clearSessionToken()
+  late.open()
+  expect((await delayed).status).toBe(401)
+  expect(signMessage).not.toHaveBeenCalled()
+})
+
+it("never replays a rejected request under a different wallet", async () => {
+  const { delayed, late, headers } = await rejectedSession()
+  vi.mocked(getPublicKey).mockResolvedValue("GOTHER")
+  late.open()
+  await expect(delayed).rejects.toThrow("Wallet changed")
+  expect(headers).toHaveLength(1)
+  expect(signMessage).not.toHaveBeenCalled()
 })

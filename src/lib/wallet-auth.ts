@@ -8,7 +8,7 @@
  *   1. First protected call: exchange a signed challenge for a 1-hour JWT
  *      (POST /api/auth/session). Cache in sessionStorage.
  *   2. Subsequent calls: return cached `Bearer <jwt>` — zero Freighter prompts.
- *   3. On 401, call `clearSessionToken()` and retry once.
+ *   3. On 401, share a renewal for the rejected session and retry once.
  *
  * Cache scope: sessionStorage (cleared on tab close). JWT expiry honored
  * with a 30-second safety margin to avoid mid-request expiry.
@@ -45,18 +45,20 @@ function getCachedToken(publicKey: string): string | null {
 function setCachedToken(token: string, expiresInSeconds: number): void {
   if (typeof window === "undefined") return;
   const expEpoch = Math.floor(Date.now() / 1000) + expiresInSeconds;
+  revision++;
   sessionStorage.setItem(SESSION_KEY, token);
   sessionStorage.setItem(SESSION_EXP_KEY, String(expEpoch));
 }
 
-/**
- * Clear the cached session JWT. Call this on 401 from any protected
- * endpoint to force re-exchange on the next request.
- */
+/** Explicit logout cancels all pending logins, unlike a rejected token. */
 export async function clearSessionToken(): Promise<void> {
   if (typeof window === "undefined") return;
   generation++;
   exchanges.clear();
+  await removeSession();
+}
+
+async function removeSession(): Promise<void> {
   sessionStorage.removeItem(ADDRESS_KEY);
   sessionStorage.removeItem(SESSION_KEY);
   sessionStorage.removeItem(SESSION_EXP_KEY);
@@ -70,6 +72,14 @@ export async function clearSessionToken(): Promise<void> {
 const exchanges = new Map<string, Promise<string>>();
 
 let generation = 0;
+let revision = 0;
+
+type Authorization = {
+  header: string;
+  publicKey: string;
+  generation: number;
+  revision: number;
+};
 
 async function exchange(publicKey: string, assertCurrent: () => Promise<void>): Promise<string> {
   const network = marketplaceNetwork();
@@ -112,13 +122,13 @@ async function exchange(publicKey: string, assertCurrent: () => Promise<void>): 
  *
  * Callers: `headers: { Authorization: await getWalletAuthHeader() }`
  *
- * On a 401 response, the caller should call `clearSessionToken()` and
- * retry the request once — the cached JWT may have been invalidated by
- * a server restart (ephemeral SESSION_TOKEN_SECRET in local dev) or
- * clock skew. A subsequent `getWalletAuthHeader()` will trigger a new
- * Freighter prompt and exchange.
+ * Use walletAuthFetch for protected endpoints that need automatic 401 recovery.
  */
 export async function getWalletAuthHeader(forceLogin = false): Promise<string> {
+  return (await authorize(forceLogin)).header;
+}
+
+async function authorize(forceLogin: boolean, rejected?: Authorization): Promise<Authorization> {
   // An already connected extension may have no persisted selection. Keep
   // that address tab-scoped and recheck it before trusting the cached JWT.
   const started = generation;
@@ -126,23 +136,45 @@ export async function getWalletAuthHeader(forceLogin = false): Promise<string> {
   const publicKey = saved ?? (await getPublicKey());
   if (!publicKey) throw new Error("No active wallet");
 
+  if (rejected && (rejected.publicKey !== publicKey || rejected.generation !== started))
+    throw new Error("Wallet changed during sign-in");
+
   function checkSelection(current: string) {
     if (started !== generation || current !== publicKey || getSavedWallet() !== saved)
       throw new Error("Wallet changed during sign-in");
   }
   const assertCurrent = async () => checkSelection(saved ?? (await getPublicKey()));
   checkSelection(publicKey);
-  const cached = forceLogin ? null : getCachedToken(publicKey);
-  if (cached) return `Bearer ${cached}`;
+  const authorization = (token: string): Authorization => ({
+    header: "Bearer " + token,
+    publicKey,
+    generation: started,
+    revision,
+  });
+  // A delayed 401 must not invalidate a replacement, even if both JWTs are identical.
+  const renew =
+    rejected !== undefined &&
+    rejected.revision === revision &&
+    rejected.header === "Bearer " + sessionStorage.getItem(SESSION_KEY);
+  const cached = forceLogin || renew ? null : getCachedToken(publicKey);
+  if (cached) return authorization(cached);
 
   let pending = exchanges.get(publicKey);
   if (!pending) {
-    pending = exchange(publicKey, assertCurrent).finally(() => {
+    // Share cookie removal as well as signing. A delayed DELETE could erase the new cookie.
+    const start = async () => {
+      if (renew) {
+        await removeSession();
+        await assertCurrent();
+      }
+      return exchange(publicKey, assertCurrent);
+    };
+    pending = start().finally(() => {
       if (exchanges.get(publicKey) === pending) exchanges.delete(publicKey);
     });
     exchanges.set(publicKey, pending);
   }
-  return `Bearer ${await pending}`;
+  return authorization(await pending);
 }
 
 /**
@@ -162,18 +194,14 @@ export async function getWalletAuthHeader(forceLogin = false): Promise<string> {
  * above) so 10 parallel calls with cold cache = 1 Freighter prompt, not 10.
  */
 export async function walletAuthFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  const attempt = async (): Promise<Response> => {
-    const header = await getWalletAuthHeader();
+  const attempt = (auth: Authorization) => {
     const headers = new Headers(init.headers);
-    headers.set("Authorization", header);
+    headers.set("Authorization", auth.header);
     return fetch(input, { ...init, headers });
   };
 
-  const response = await attempt();
-  if (response.status !== 401) return response;
-
-  // 401 → cached JWT rejected (expired, server restarted, secret rotated).
-  // Clear cache, re-exchange (Freighter prompt), retry once.
-  await clearSessionToken();
-  return attempt();
+  const auth = await authorize(false);
+  const response = await attempt(auth);
+  if (response.status !== 401 || auth.generation !== generation) return response;
+  return attempt(await authorize(false, auth));
 }
