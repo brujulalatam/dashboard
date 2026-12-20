@@ -26,11 +26,11 @@ const ADDRESS_KEY = "wallet_session_address:" + STELLAR_NETWORK;
 const SESSION_EXP_KEY = "wallet_session_jwt_sep53_exp:" + STELLAR_NETWORK;
 const EXPIRY_SAFETY_MARGIN_SECONDS = 30;
 
-function getCachedToken(): string | null {
+function getCachedToken(publicKey: string): string | null {
   if (typeof window === "undefined") return null;
   const token = sessionStorage.getItem(SESSION_KEY);
   const expStr = sessionStorage.getItem(SESSION_EXP_KEY);
-  if (!token || !expStr || sessionStorage.getItem(ADDRESS_KEY) !== getSavedWallet()) return null;
+  if (!token || !expStr || sessionStorage.getItem(ADDRESS_KEY) !== publicKey) return null;
   const expEpoch = parseInt(expStr, 10);
   if (!Number.isFinite(expEpoch)) {
     return null;
@@ -55,6 +55,8 @@ function setCachedToken(token: string, expiresInSeconds: number): void {
  */
 export async function clearSessionToken(): Promise<void> {
   if (typeof window === "undefined") return;
+  generation++;
+  exchanges.clear();
   sessionStorage.removeItem(ADDRESS_KEY);
   sessionStorage.removeItem(SESSION_KEY);
   sessionStorage.removeItem(SESSION_EXP_KEY);
@@ -67,7 +69,9 @@ export async function clearSessionToken(): Promise<void> {
 // all await the same Freighter prompt instead of triggering N prompts.
 const exchanges = new Map<string, Promise<string>>();
 
-async function exchange(publicKey: string): Promise<string> {
+let generation = 0;
+
+async function exchange(publicKey: string, assertCurrent: () => Promise<void>): Promise<string> {
   const network = marketplaceNetwork();
   const origin = window.location.origin;
   const params = new URLSearchParams({ public_key: publicKey, audience: origin });
@@ -76,8 +80,9 @@ async function exchange(publicKey: string): Promise<string> {
   });
   if (!response.ok) throw new Error("Stellar challenge HTTP " + response.status);
   const message = signInMessage(await response.json(), publicKey, origin, network);
+  await assertCurrent();
   const signature = await signMessage(message, publicKey);
-  if (getSavedWallet() !== publicKey) throw new Error("Wallet changed during sign-in");
+  await assertCurrent();
 
   const post = (url: string, body: object) =>
     fetch(url, {
@@ -90,22 +95,14 @@ async function exchange(publicKey: string): Promise<string> {
   const { token, expires_in } = await result.json();
   if (!token || typeof token !== "string" || !Number.isSafeInteger(expires_in) || expires_in <= 0)
     throw new Error("Invalid Stellar session");
-  if (getSavedWallet() !== publicKey) throw new Error("Wallet changed during sign-in");
+  await assertCurrent();
   const cookie = await post("/api/session", { token });
   if (!cookie.ok || (await cookie.json()).address !== publicKey)
     throw new Error("Dashboard session could not be established");
+  await assertCurrent();
   sessionStorage.setItem(ADDRESS_KEY, publicKey);
   setCachedToken(token, expires_in);
   return token;
-}
-
-async function exchangeChallengeForToken(): Promise<string> {
-  const publicKey = getSavedWallet() ?? (await getPublicKey());
-  const pending = exchanges.get(publicKey);
-  if (pending) return pending;
-  const next = exchange(publicKey).finally(() => exchanges.delete(publicKey));
-  exchanges.set(publicKey, next);
-  return next;
 }
 
 /**
@@ -122,10 +119,30 @@ async function exchangeChallengeForToken(): Promise<string> {
  * Freighter prompt and exchange.
  */
 export async function getWalletAuthHeader(forceLogin = false): Promise<string> {
-  const cached = forceLogin ? null : getCachedToken();
+  // An already connected extension may have no persisted selection. Keep
+  // that address tab-scoped and recheck it before trusting the cached JWT.
+  const started = generation;
+  const saved = getSavedWallet();
+  const publicKey = saved ?? (await getPublicKey());
+  if (!publicKey) throw new Error("No active wallet");
+
+  function checkSelection(current: string) {
+    if (started !== generation || current !== publicKey || getSavedWallet() !== saved)
+      throw new Error("Wallet changed during sign-in");
+  }
+  const assertCurrent = async () => checkSelection(saved ?? (await getPublicKey()));
+  checkSelection(publicKey);
+  const cached = forceLogin ? null : getCachedToken(publicKey);
   if (cached) return `Bearer ${cached}`;
-  const fresh = await exchangeChallengeForToken();
-  return `Bearer ${fresh}`;
+
+  let pending = exchanges.get(publicKey);
+  if (!pending) {
+    pending = exchange(publicKey, assertCurrent).finally(() => {
+      if (exchanges.get(publicKey) === pending) exchanges.delete(publicKey);
+    });
+    exchanges.set(publicKey, pending);
+  }
+  return `Bearer ${await pending}`;
 }
 
 /**
