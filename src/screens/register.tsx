@@ -1,22 +1,5 @@
-/**
- * Create an account.
- *
- * Role, wallet, profile — then a review. The shape comes from the login
- * prototype; what it does underneath does not, because the prototype
- * simulated everything.
- *
- * Two things this page has to get right, and neither is the happy path:
- *
- *   Someone who **already has an account** must not be made to fill in a
- *   form they filled in before. The wallet tells us, but only after they
- *   sign — so the check happens there, and they go straight in.
- *
- *   Someone who **signed and then left** comes back to the profile step,
- *   not to the beginning. They already paid the signature; charging it
- *   twice because our state was not written down is our problem, not
- *   theirs. That state has a name now: `unregistered`.
- */
-
+/** Optional profile enrollment after wallet sign-in. */
+import { localDemo, connectDemoWallet } from "@/lib/local-demo"
 import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "@/lib/navigation"
 import { Link } from "@/components/link"
@@ -82,12 +65,12 @@ export default function RegisterPage() {
     }
   }, [])
 
-  const connect = useCallback(async () => {
+  const connect = useCallback(async (demo = false) => {
     setBusy(true)
     setError(null)
     try {
-      const { publicKey } = await connectWallet()
-      await getWalletAuthHeader()
+      const { publicKey } = await (demo ? connectDemoWallet() : connectWallet())
+      await getWalletAuthHeader(true)
       setAddress(publicKey)
 
       // The wallet may already be registered — this is the door for new
@@ -102,7 +85,7 @@ export default function RegisterPage() {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
       const rejected = /reject|declin|denied|cancel/i.test(message)
-      setError(rejected ? t("auth.signRejected") : `${t("auth.connectFailed")} ${message}`)
+      setError(message.includes("Stellar Testnet") ? t("auth.testnetOnly") : rejected ? t("auth.signRejected") : `${t("auth.connectFailed")} ${message}`)
     } finally {
       setBusy(false)
     }
@@ -193,10 +176,14 @@ export default function RegisterPage() {
           </button>
           <p className="step-label">{t("auth.step2")}</p>
           <h2 className="t-h3" style={{ fontSize: 18 }}>{t("auth.connectTitle")}</h2>
-          <p className="t-small" style={{ margin: "0 0 18px" }}>{t("auth.connectSubtitle")}</p>
-          <SocialSignIn onDone={afterSocial} />
+          <p className="t-small" style={{ margin: "0 0 18px" }}>{t(localDemo ? "auth.localHint" : "auth.connectSubtitle")}</p>
+          {localDemo ? (
+            <button className="btn-primary" type="button" disabled={busy} onClick={() => connect(true)} style={{ width: "100%" }}>
+              {t("auth.localWallet")}
+            </button>
+          ) : <SocialSignIn onDone={afterSocial} />}
           <Divider>{t("social.walletDivider")}</Divider>
-          <button className="btn-ghost" onClick={connect} disabled={busy} style={{ width: "100%" }}>
+          <button className="btn-ghost" onClick={() => connect()} disabled={busy} style={{ width: "100%" }}>
             {busy ? (
               <>
                 <span className="spinner" aria-hidden="true" />
@@ -255,6 +242,9 @@ export default function RegisterPage() {
 
           <button className="btn-primary" type="submit" style={{ width: "100%" }}>
             {t("auth.continue")}
+          </button>
+          <button type="button" className="btn-ghost" style={{ width: "100%", marginTop: 10 }} onClick={() => router.replace(HOME)}>
+            {t("register.skip")}
           </button>
         </form>
       )}

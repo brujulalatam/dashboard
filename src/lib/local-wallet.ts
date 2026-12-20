@@ -25,10 +25,12 @@
  * the marketplace verifies (agent/src/research_agent/wallet_auth.py).
  */
 
+import { localDemo } from "@/lib/local-demo"
 import { Buffer } from "buffer"
 
-const WALLETS_KEY = "brujula_local_wallets_v1"
-const ACTIVE_KEY = "brujula_local_wallet_active_v1"
+const WALLETS_KEY = localDemo ? "demo_wallets" : "brujula_local_wallets_v1"
+const ACTIVE_KEY = localDemo ? "demo_active" : "brujula_local_wallet_active_v1"
+const storage = () => localDemo ? sessionStorage : localStorage
 
 type Stored = { address: string; secret: string; createdAt: number }
 type Book = Record<string, Stored>
@@ -36,7 +38,7 @@ type Book = Record<string, Stored>
 function read(): Book {
   if (typeof window === "undefined") return {}
   try {
-    const raw = localStorage.getItem(WALLETS_KEY)
+    const raw = storage().getItem(WALLETS_KEY)
     const parsed = raw ? (JSON.parse(raw) as unknown) : {}
     return parsed && typeof parsed === "object" ? (parsed as Book) : {}
   } catch {
@@ -45,7 +47,7 @@ function read(): Book {
 }
 
 function write(book: Book): void {
-  localStorage.setItem(WALLETS_KEY, JSON.stringify(book))
+  storage().setItem(WALLETS_KEY, JSON.stringify(book))
 }
 
 function normalise(email: string): string {
@@ -78,19 +80,19 @@ function secretFor(address: string): string | null {
 /** Make this wallet the one the app signs with. */
 export function activateLocalWallet(address: string): void {
   if (!secretFor(address)) throw new Error("No hay una billetera guardada para esa dirección.")
-  localStorage.setItem(ACTIVE_KEY, address)
+  storage().setItem(ACTIVE_KEY, address)
 }
 
 /** Stop signing with the in-browser wallet. The key itself is kept. */
 export function deactivateLocalWallet(): void {
   if (typeof window === "undefined") return
-  localStorage.removeItem(ACTIVE_KEY)
+  storage().removeItem(ACTIVE_KEY)
 }
 
 /** The address of the active in-browser wallet, or null. */
 export function getActiveLocalAddress(): string | null {
   if (typeof window === "undefined") return null
-  const address = localStorage.getItem(ACTIVE_KEY)
+  const address = storage().getItem(ACTIVE_KEY)
   return address && secretFor(address) ? address : null
 }
 

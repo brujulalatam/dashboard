@@ -9,7 +9,7 @@
  * session challenge and the hire flow need no second code path.
  */
 
-import { STELLAR_NETWORK } from "@/lib/stellar-env";
+import { marketplaceNetwork, STELLAR_NETWORK } from "@/lib/stellar-env";
 import {
   deactivateLocalWallet,
   getActiveLocalAddress,
@@ -109,26 +109,22 @@ export async function signTransaction(xdr: string): Promise<string> {
 }
 
 /**
- * Sign an arbitrary message with the connected wallet (SEP-43 `signMessage`).
- *
- * The wallet applies the SEP-53 framing itself — it prepends
- * `"Stellar Signed Message:\n"` and hashes with SHA-256 before signing — so
- * pass the raw message and do NOT pre-hash it. The server reconstructs the same
- * payload to verify.
- *
- * Not every wallet module implements this. Callers must handle the rejection
- * and fall back to the signed-transaction challenge, which every wallet
- * supports. Returns the signature as the wallet encodes it (base64 or hex); the
- * server accepts both.
+ * The selected wallet applies the SEP-53 prefix and signs the raw message.
+ * Signing a transaction is never a fallback for login.
  */
-export async function signMessage(message: string): Promise<string> {
+export async function signMessage(message: string, address?: string): Promise<string> {
   if (getActiveLocalAddress()) return signMessageLocal(message);
   await ensureInit();
-  await assertWalletOnExpectedNetwork();
   const { StellarWalletsKit, Networks } = await import("@creit.tech/stellar-wallets-kit");
-  const { signedMessage } = await StellarWalletsKit.signMessage(message, {
+  const network = await StellarWalletsKit.getNetwork();
+  const isPublic = marketplaceNetwork() === "public";
+  if (network.networkPassphrase !== (isPublic ? PASSPHRASE.PUBLIC : PASSPHRASE.TESTNET))
+    throw new Error("Switch your wallet to Stellar " + (isPublic ? "Mainnet" : "Testnet"));
+  const { signedMessage, signerAddress } = await StellarWalletsKit.signMessage(message, {
+    address,
     networkPassphrase: STELLAR_NETWORK === "PUBLIC" ? Networks.PUBLIC : Networks.TESTNET,
   });
+  if (signerAddress && address && signerAddress !== address) throw new Error("Wallet changed during sign-in");
   if (typeof signedMessage !== "string" || signedMessage.length === 0) {
     throw new Error("Wallet returned an empty signature for signMessage");
   }

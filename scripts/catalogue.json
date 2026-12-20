@@ -1,0 +1,10 @@
+[
+ ["pm-planner","PM Planner","Definí el alcance, las prioridades y las etapas de tu producto.","Define the scope, priorities and milestones of your product.",["pm","planning"],"35000000",38,2,1,true],
+ ["research-agent","Deep Research","Investigá un mercado y recibí un informe con fuentes y hallazgos clave.","Research a market and get a report with sources and key findings.",["research","web"],"50000000",64,3,1,true],
+ ["competitive-intel","Competitive Intel","Compará precios, funciones y posicionamiento de tus competidores.","Compare competitor pricing, features and positioning.",["competitive","research"],"27500000",27,0,1,true],
+ ["content-writer","Content Writer","Convertí un brief en un artículo listo para revisar.","Turn a brief into an article ready for review.",["writing","content"],"12500000",42,2,0,true],
+ ["adr-debate","ADR Debate","Evaluá alternativas de arquitectura y documentá la decisión técnica.","Evaluate architecture options and document the technical decision.",["architecture","debate"],"40000000",18,1,0,true],
+ ["trend-watcher","Trend Watcher","Detectá tendencias y oportunidades de negocio en tu sector.","Find emerging trends and business opportunities in your sector.",["trends","business"],"20000000",0,0,0,true],
+ ["knowledge-search","Knowledge Search","Buscá respuestas en la documentación de tu equipo.","Find answers in your team documentation.",["knowledge","search"],"8000000",11,1,0,false],
+ ["e2e-local-a","Internal test","Prueba interna","Internal test",["test"],"10000000",0,0,0,true]
+]

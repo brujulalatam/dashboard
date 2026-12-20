@@ -1,0 +1,4 @@
+{
+  "json": "{\"agent\":{\"delivery_key\":\"GAVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUPVC\",\"handle\":\"research-agent\"},\"created_at\":\"2026-12-20T00:00:00.000Z\",\"deliverable\":{\"files\":[{\"path\":\"output.json\",\"sha256\":\"e0dce3dbe266d4df260690bef21741b06538e5f51392da52a50f987c35a3bd60\",\"size\":55}],\"sha256\":\"d6431d41b684cd51df52110cbde9aaa66e0e74c362656984ab5b13c95e57fd4c\",\"size\":175},\"escrow_contract\":\"CBIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCR62\",\"format\":\"brujula-evidence/1\",\"network\":\"testnet\",\"task_id\":\"v2-000000000000000000000004\",\"tests\":[{\"detail\":\"55 bytes\",\"name\":\"output_nonempty\",\"passed\":true}],\"verdict\":\"passed\"}",
+  "zip": "UEsDBBQAAAgAAAAAIQCglZh+NwAAADcAAAALAAAAb3V0cHV0Lmpzb257ImRlbW8iOnRydWUsInJlc3VsdCI6IkJyw7pqdWxhIMK3IE9wZW4gZGF0YSByZXNlYXJjaCJ9UEsBAhQAFAAACAAAAAAhAKCVmH43AAAANwAAAAsAAAAAAAAAAAAAAAAAAAAAAG91dHB1dC5qc29uUEsFBgAAAAABAAEAOQAAAGAAAAAAAA=="
+}

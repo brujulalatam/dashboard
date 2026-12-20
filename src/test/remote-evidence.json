@@ -1,0 +1,44 @@
+{
+  "document": {
+    "format": "brujula-evidence/1",
+    "network": "testnet",
+    "escrow_contract": "CD5ZLEYLQPOOXR54HMGADBFY3PZ7PR3OVBVRBPWUVSX4KEBOTTAKDYEO",
+    "task_id": "v2-0123456789abcdef01234567",
+    "agent": {
+      "handle": "pm-planner",
+      "delivery_key": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
+    },
+    "deliverable": {
+      "sha256": "06163dc87293206f2f3ea53d9d555445a280a8dc971193604083b68f5ff4b412",
+      "size": 330,
+      "files": [
+        {
+          "path": "brief.md",
+          "sha256": "53972f9e14e8af6fab00917ea44af3ab20ca17a3cdc9d45dc6d218df1daf41be",
+          "size": 12
+        },
+        {
+          "path": "output.md",
+          "sha256": "7799dff72b9a980d0a2b1d50226a4be4f60066c802a9ec9f8d3b09e78f586f5e",
+          "size": 12
+        },
+        {
+          "path": "tools.json",
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "size": 2
+        }
+      ]
+    },
+    "tests": [
+      {
+        "name": "test",
+        "passed": true,
+        "detail": "OK"
+      }
+    ],
+    "verdict": "passed",
+    "created_at": "1970-01-01T00:00:00.000Z"
+  },
+  "zip": "UEsDBBQAAAgAAAAAIQCTA5eKDAAAAAwAAAAIAAAAYnJpZWYubWRUZXN0IHJlcXVlc3RQSwMEFAAACAAAAAAhAKiFuNUMAAAADAAAAAkAAABvdXRwdXQubWRCcsO6anVsYSDinJNQSwMEFAAACAAAAAAhACm7TA0CAAAAAgAAAAoAAAB0b29scy5qc29uW11QSwECFAAUAAAIAAAAACEAkwOXigwAAAAMAAAACAAAAAAAAAAAAAAAAAAAAAAAYnJpZWYubWRQSwECFAAUAAAIAAAAACEAqIW41QwAAAAMAAAACQAAAAAAAAAAAAAAAAAyAAAAb3V0cHV0Lm1kUEsBAhQAFAAACAAAAAAhACm7TA0CAAAAAgAAAAoAAAAAAAAAAAAAAAAAZQAAAHRvb2xzLmpzb25QSwUGAAAAAAMAAwClAAAAjwAAAAAA",
+  "hash": "7df1595e9a2b60bda627c4b31502fa08b8f70da332ac2ef46984a0cde4bc47f6"
+}

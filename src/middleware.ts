@@ -15,6 +15,7 @@
  * where they were going.
  */
 
+import { realAgents,testnetPreview } from "@/lib/local-demo"
 import { defineMiddleware } from "astro:middleware"
 import { MARKETPLACE_URL, MCP_META_URL } from "@/lib/env"
 import { SESSION_COOKIE } from "@/lib/session"
@@ -36,9 +37,7 @@ import { HORIZON_URL } from "@/lib/stellar-env"
 export const PROTECTED_PREFIXES = [
   "/pm",
   "/escrows",
-  "/verify",
   "/hire",
-  "/explore",
   "/debate",
   "/deploy",
   "/knowledge",
@@ -70,7 +69,7 @@ function origin(value: string): string {
  */
 function contentSecurityPolicy(): string {
   const cosmos = origin(import.meta.env.PUBLIC_COSMOS_API?.trim() || "https://api.cosmospay.lat/cosmos-api")
-  const connect = ["'self'", MCP_META_URL, MARKETPLACE_URL, HORIZON_URL, cosmos, "https://friendbot.stellar.org"]
+  const connect = ["'self'", "https://soroban-testnet.stellar.org", MCP_META_URL, MARKETPLACE_URL, HORIZON_URL, cosmos, "https://friendbot.stellar.org"]
   return [
     "default-src 'self'",
     `connect-src ${connect.filter(Boolean).join(" ")}`,
@@ -86,7 +85,8 @@ function contentSecurityPolicy(): string {
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
-  if (isProtected(context.url.pathname) && !context.cookies.get(SESSION_COOKIE)?.value) {
+  if(testnetPreview && !(realAgents && context.url.pathname.startsWith("/api/agents-bridge/")) && !["/agentes","/explore","/hire","/escrows","/verify","/dashboard","/api/testnet-example"].includes(context.url.pathname))return context.redirect("/dashboard",307)
+  if (!testnetPreview && isProtected(context.url.pathname) && !context.cookies.get(SESSION_COOKIE)?.value) {
     return context.redirect(loginRedirect(context.url), 307)
   }
 

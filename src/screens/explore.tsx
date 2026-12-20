@@ -1,140 +1,155 @@
-import { useState, useEffect } from "react";
-import { useRouter } from "@/lib/navigation";
-import { getAgentCard } from "@/lib/api";
-import type { Skill } from "@/lib/types";
-import { useI18n } from "@/lib/i18n";
-import { EmptyState, ErrorState, Loading, resolveState } from "@/components/ui/states";
+import { Checkout } from "@/screens/local-payments"
+import { useEffect, useState } from "react"
+import { useI18n } from "@/lib/i18n"
+import { useSearchParams } from "@/lib/navigation"
+import { localDemo, testnetPreview } from "@/lib/local-demo"
+import { EXPLORER_URL } from "@/lib/env"
+import { Link } from "@/components/link"
+import { useCatalogue } from "@/lib/use-catalogue"
+import type { Listing } from "@/lib/registry"
+import { MarketNotice, AgentStats, agentUrl, agentDestination } from "@/components/agent-record"
+import { EmptyState, ErrorState, Loading } from "@/components/ui/states"
+import { readPendingRequest } from "@/lib/request-handoff"
 
-const TOOL_REGISTRY_CONTRACT = "CARJRAXMYOM7TNNCR2K4OVZTO6BYUTUIW5AB2ZHDSF5UZXBSWU7YZQBW";
-const REGISTRY_EXPLORER_URL = `https://stellar.expert/explorer/testnet/contract/${TOOL_REGISTRY_CONTRACT}`;
-
-export default function ExplorePage() {
-  const { t } = useI18n();
-  const router = useRouter();
-  const [skills, setSkills] = useState<Skill[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
+function Draft({ agent }: { agent: Listing }) {
+  const { t } = useI18n()
+  const key = "brujula:draft:" + agent.id
+  const [task, setTask] = useState("")
+  const [result, setResult] = useState<"market.failed" | "market.saved" | null>(null)
   useEffect(() => {
-    let cancelled = false;
-    getAgentCard()
-      // The catch used to be empty, so a backend that was down and a registry
-      // that was genuinely empty produced the same screen: "No skills
-      // available". Keeping the error is presentation — the request is
-      // unchanged.
-      .then((card) => !cancelled && setSkills(card.skills || []))
-      .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const handleTry = (text: string) => {
-    router.push(`/task/new?q=${encodeURIComponent(text)}`);
-  };
-
-  const state = resolveState({ loading, error, empty: skills.length === 0 });
-
+    try {
+      setTask(sessionStorage.getItem(key) ?? readPendingRequest()?.prompt ?? "")
+    } catch {
+      setTask("")
+    }
+  }, [key])
   return (
-    <div className="page">
-      <section style={{ paddingTop: 12, paddingBottom: 24 }}>
-        <div className="section-label">{`[ ] ${t("explore.kicker")}`}</div>
-        <h1 className="t-h2">{t("explore.title")}</h1>
-        <p className="t-intro">
-          {t("explore.intro", { n: skills.length })}{" "}
-          <a
-            href={REGISTRY_EXPLORER_URL}
-            target="_blank"
-            rel="noreferrer noopener"
-            style={{ color: "var(--accent)", textDecoration: "none" }}
-          >
-            {t("explore.registry")} ↗
-          </a>
-        </p>
+    <>
+      <form
+        className="market-draft"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!task.trim()) return
+          try {
+            sessionStorage.setItem(key, task.trim())
+            setResult("market.saved")
+          } catch {
+            setResult("market.failed")
+          }
+        }}
+      >
+        <label htmlFor="task">{t("market.draft")}</label>
+        <textarea
+          className="input"
+          id="task"
+          value={task}
+          rows={4}
+          maxLength={20000}
+          placeholder={t("market.prompt")}
+          onChange={(e) => {
+            setTask(e.target.value)
+            setResult(null)
+          }}
+        />
+        {!localDemo && !testnetPreview && <p className="t-small">{t("market.preview")}</p>}
+        <button className="btn-primary" disabled={!task.trim()}>
+          {t("market.save")}
+        </button>
+        {result && <p role="status">{t(result)}</p>}
+      </form>
+      {(localDemo || testnetPreview) && <Checkout agent={agent} task={task} />}
+    </>
+  )
+}
+export default function ExplorePage({ preview = false }: { preview?: boolean } = {}) {
+  const { t } = useI18n()
+  const handle = useSearchParams().get("agent") ?? undefined
+  const { skills, loading, warning, error, contract, retry } = useCatalogue(handle)
+  return (
+    <div className="page catalogue">
+      <Link className="market-link" href="/agentes">
+        ← {t(preview ? "market.change" : "market.back")}
+      </Link>
+      <section style={{ padding: "24px 0" }}>
+        <div className="section-label">{t("explore.kicker")}</div>
+        <h1 className="t-h2">{t(preview ? "market.title" : "explore.title")}</h1>
       </section>
-
-      <section style={{ paddingBottom: 64 }}>
-        {state === "loading" && <Loading />}
-
-        {state === "error" && (
+      <MarketNotice warning={warning} retry={retry} />
+      {loading ? (
+        <Loading />
+      ) : error ? (
+        <>
           <ErrorState title={t("explore.error")} detail={error} />
-        )}
-
-        {state === "empty" && (
-          <EmptyState title={t("explore.empty")} hint={t("explore.emptyHint")} />
-        )}
-
-        {state === "ready" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {skills.map((skill) => (
-              <div key={skill.id} className="card">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-                  <div style={{ flex: "1 1 240px" }}>
-                    <h2 className="t-h3 t-wrap">{skill.name}</h2>
-                    <p className="t-small t-wrap" style={{ margin: 0 }}>{skill.description}</p>
-                  </div>
+          <button className="btn-ghost" onClick={retry}>
+            {t("common.retry")}
+          </button>
+        </>
+      ) : !skills.length ? (
+        <EmptyState title={t(handle ? "market.unknown" : "explore.empty")} />
+      ) : (
+        skills.map((s) => (
+          <article key={s.id} className="card market-detail">
+            <div className="section-label">{s.id}</div>
+            <h2 className="t-h2">{s.name}</h2>
+            <p className="t-small">{s.description}</p>
+            <div className="market-tags">
+              {s.tags?.map((tag) => (
+                <span key={tag} className="tag">
+                  {tag}
+                </span>
+              ))}
+            </div>
+            <AgentStats agent={s} />
+            {s.record && <Link className="market-link" href={"/dashboard?agent="+encodeURIComponent(s.id)}>{t("activity.view")} →</Link>}
+            {s.record && (
+              <>
+                <p className="t-small">{t("market.capHint")}</p>
+                <details open={Boolean(handle && !preview)}>
+                  <summary>{t(localDemo ? "market.demo" : "market.technical")}</summary>
+                  <dl className="market-identity">
+                    <dt>{t("market.owner")}</dt>
+                    <dd>{s.record.owner}</dd>
+                    <dt>{t("market.payout")}</dt>
+                    <dd>{s.record.payout}</dd>
+                    <dt>{t("market.delivery")}</dt>
+                    <dd>{s.record.delivery_key}</dd>
+                    <dt>{t("market.arbiters")}</dt>
+                    <dd>
+                      {s.record.arbiters.map((a) => (
+                        <div key={a}>{a}</div>
+                      ))}
+                    </dd>
+                  </dl>
+                </details>
+                {!localDemo && contract && (
                   <a
-                    href={REGISTRY_EXPLORER_URL}
+                    className="market-link"
+                    href={EXPLORER_URL + "/contract/" + contract}
                     target="_blank"
-                    rel="noreferrer noopener"
-                    className="tag"
-                    style={{ textDecoration: "none", padding: "4px 10px", flexShrink: 0 }}
+                    rel="noreferrer"
                   >
                     {t("explore.verifyOn")} ↗
                   </a>
-                </div>
-
-                {skill.tags && skill.tags.length > 0 && (
-                  <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
-                    {skill.tags.map((tag) => (
-                      <span key={tag} className="tag">{tag}</span>
-                    ))}
-                  </div>
                 )}
-
-                {skill.examples && skill.examples.length > 0 ? (
-                  <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
-                    {skill.examples.map((ex) => (
-                      <button
-                        key={ex}
-                        onClick={() => handleTry(ex)}
-                        className="t-small t-wrap"
-                        style={{
-                          color: "var(--accent)",
-                          background: "none",
-                          border: "none",
-                          cursor: "pointer",
-                          padding: 0,
-                          textAlign: "left",
-                          fontSize: 12,
-                        }}
-                      >
-                        {t("explore.try", { example: ex })}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => handleTry(skill.description)}
-                    style={{
-                      marginTop: 12,
-                      fontSize: 12,
-                      color: "var(--accent)",
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      padding: 0,
-                    }}
-                  >
-                    {t("explore.tryPlain")} →
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+              </>
+            )}
+            {!handle ? (
+              <Link className="market-link" href={agentUrl(s.id)}>
+                {t("market.view")} →
+              </Link>
+            ) : (
+              s.available &&
+              (preview ? (
+                <Draft agent={s} />
+              ) : (
+                <Link className="btn-primary btn-sm" href={agentDestination(s.id, "detail")}>
+                  {t("market.select")} →
+                </Link>
+              ))
+            )}
+          </article>
+        ))
+      )}
     </div>
-  );
+  )
 }

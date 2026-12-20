@@ -117,7 +117,7 @@ export function SocialSignIn({ onDone }: { onDone: (result: SignedIn) => void | 
       // challenge, exactly as Freighter would. CosmosPay is done by now, so a
       // failure here is ours, and it is named as ours.
       try {
-        await getWalletAuthHeader()
+        await getWalletAuthHeader(true)
       } catch (err) {
         console.error("Brújula session after social sign-in:", err)
         throw new CosmosError("session_failed")
