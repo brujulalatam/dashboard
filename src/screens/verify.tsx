@@ -1,401 +1,374 @@
-import { useState } from "react";
-import { useI18n, type Key } from "@/lib/i18n";
-import { ErrorState } from "@/components/ui/states";
-import { MARKETPLACE_URL } from "@/lib/env";
+import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { useI18n, type Key } from "@/lib/i18n"
+import { useSearchParams } from "@/lib/navigation"
+import { EXPLORER_URL } from "@/lib/env"
+import { localDemo, testnetPreview,realAgents } from "@/lib/local-demo"
+import { contract, configured, readEvidence } from "@/lib/evidence-rpc"
+import { parseEvidence, inspectEvidence, decodeZip, type Evidence, type PackageData } from "@/lib/evidence"
+import { EvidenceFiles } from "@/components/evidence-files"
 
-const MARKETPLACE_API = MARKETPLACE_URL;
-
-/** What the contract records about a task's evidence. */
-type Attestation = {
-  task_id: string;
-  attested: boolean;
-  verdict?: "passed" | "failed";
-  evidence_hash?: string;
-  agent?: string;
-  attested_at?: number;
-  contract?: string | null;
-  explorer?: string | null;
-  note?: string;
-};
-
-type Check = { name: string; passed: boolean; detail: string };
-
-/** The answer to "is what I am holding what was checked?" */
-type Comparison = Attestation & {
-  computed_hash: string;
-  attested_hash?: string;
-  matches: boolean;
-  recomputed_verdict?: "passed" | "failed";
-  checks?: Check[];
-  conclusion: string;
-};
-
-function Mono({ children }: { children: React.ReactNode }) {
+type Result = { signature?: string | null; d: Evidence; check: Awaited<ReturnType<typeof inspectEvidence>> }
+type Files = { json: string; zip?: Uint8Array<ArrayBuffer> }
+function Comparison({ d, check, signature }: Result) {
+  const { t } = useI18n()
+  const status = check.matches
+    ? check.zipHash
+      ? "proof.match"
+      : "proof.partial"
+    : !check.documentMatches
+      ? "proof.different"
+      : check.archive === false || check.files === false
+        ? "proof.zipBad"
+        : "proof.different"
   return (
-    <span style={{ fontFamily: "var(--mono)", fontSize: 12, wordBreak: "break-all" }}>
-      {children}
-    </span>
-  );
-}
-
-function Verdict({ value, fallback }: { value?: string; fallback: string }) {
-  const pass = value === "passed";
-  return (
-    <span
-      style={{
-        fontFamily: "var(--mono)",
-        fontSize: 11,
-        textTransform: "uppercase",
-        letterSpacing: ".06em",
-        padding: "3px 8px",
-        borderRadius: 0,
-        color: pass ? "var(--text)" : "var(--text)",
-        background: pass ? "var(--surface2)" : "var(--surface2)",
-        border: `1px solid ${pass ? "var(--border2)" : "var(--border2)"}`,
-      }}
-    >
-      {value ?? fallback}
-    </span>
-  );
+    <section className="pay-box">
+      <h2 className="t-h2" role="status" data-match={check.matches}>
+        {t(status)}
+      </h2>
+      <p>
+        {t("proof.computed")} ·{" "}
+        <strong data-match={check.documentMatches}>
+          {t(check.documentMatches ? "proof.yes" : "proof.no")}
+        </strong>
+        <code>{check.computed}</code>
+      </p>
+      <p>
+        {t("proof.expected")}
+        <code>{d.deliverable.sha256}</code>
+      </p>
+      {check.zipHash && (
+        <>
+          <p>
+            {t("proof.actual")}
+            <code>{check.zipHash}</code>
+          </p>
+          <p>
+            {t("proof.contents")} ·{" "}
+            <strong data-match={check.files}>{t(check.files ? "proof.yes" : "proof.no")}</strong>
+          </p>
+        </>
+      )}
+      <ul>
+        {d.deliverable.files.map((f) => (
+          <li key={f.path}>
+            {f.path} · {f.size} B
+          </li>
+        ))}
+      </ul>
+      <p>
+        {t("proof.consistency")} · {t(check.verdict ? "proof.yes" : "proof.no")}
+      </p>
+      <div>
+        <strong>
+          {t("proof.tests")} · {t(d.verdict === "passed" ? "proof.pass" : "proof.fail")}
+        </strong>
+        {d.tests.map((test, i) => (
+          <p key={i}>
+            {test.name} · {t(test.passed ? "proof.pass" : "proof.fail")} · {test.detail}
+          </p>
+        ))}
+      </div>
+      {signature !== undefined &&
+        (signature ? (
+          <a
+            className="market-link"
+            target="_blank"
+            rel="noreferrer"
+            href={EXPLORER_URL + "/tx/" + signature}
+          >
+            {t("proof.signed")} ↗
+          </a>
+        ) : (
+          <p>{t("proof.notSigned")}</p>
+        ))}
+      <p className="t-small">{t(signature ? "proof.quality" : "proof.limit")}</p>
+    </section>
+  )
 }
 
 export default function VerifyPage() {
-  const { t } = useI18n();
-  const [taskId, setTaskId] = useState("");
-  const [brief, setBrief] = useState("");
-  const [output, setOutput] = useState("");
-  const [agentHandle, setAgentHandle] = useState("");
-  const [lookup, setLookup] = useState<Attestation | null>(null);
-  const [comparison, setComparison] = useState<Comparison | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
+  const { t } = useI18n()
+  const params = useSearchParams()
+  const [task, setTask] = useState(params.get("task_id") ?? "")
+  const [agent, setAgent] = useState(params.get("handle") ?? "")
+  const [files, setFiles] = useState<Files>({ json: "" })
+  const [error, setError] = useState<Key>()
+  const [records, setRecords] = useState<Awaited<ReturnType<typeof readEvidence>>>([])
+  const [result, setResult] = useState<Result>()
+  const [busy, setBusy] = useState(false)
+  const [version, setVersion] = useState(0)
+  const started = useRef(false)
+  const outcome = useRef<HTMLElement>(null)
+  const jsonInput = useRef<HTMLInputElement>(null)
+  const zipInput = useRef<HTMLInputElement>(null)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    if (!busy && records.length) outcome.current?.scrollIntoView({ block: "nearest" })
+  }, [records, busy])
+  function clear() {
+    setRecords([])
+    setResult(undefined)
+    setError(undefined)
+  }
   function reset() {
-    setError(null);
-    setLookup(null);
-    setComparison(null);
+    clear()
+    setVersion((v) => v + 1)
+    setFiles({ json: "" })
+    setTask("")
+    setAgent("")
   }
-
-  async function readChain() {
-    if (!taskId.trim()) return;
-    reset();
-    setBusy(true);
+  async function verify(input: Files, id: string, handle: string) {
+    clear()
+    setBusy(true)
     try {
-      const r = await fetch(
-        `${MARKETPLACE_API}/api/verify/${encodeURIComponent(taskId.trim())}`,
-      );
-      const body = await r.json();
-      if (!r.ok) throw new Error(body?.detail ?? `HTTP ${r.status}`);
-      setLookup(body);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const d = input.json ? parseEvidence(input.json) : undefined
+      if (input.zip && !d) return setError("proof.invalid")
+      if (
+        d &&
+        (d.network !== "testnet" ||
+          d.escrow_contract !== contract ||
+          d.task_id !== id ||
+          (handle && handle !== d.agent.handle))
+      )
+        return setError("proof.wrong")
+      const rows = await readEvidence(id, AbortSignal.timeout(12000)).catch(() => null)
+      if (!rows) return setError("proof.unavailable")
+      const selected = handle || d?.agent.handle
+      const matches = rows.filter((r) => !selected || r.handle === selected)
+      if (!matches.length) return setError("proof.unknown")
+      setRecords(matches)
+      if (d && matches[0].hash) {
+        const check = await inspectEvidence(d, matches[0].hash, input.zip)
+        let signature
+        if (!localDemo && check.documentMatches) {
+          const { checkSubmission } = await import("@/lib/submit-signature")
+          signature = await checkSubmission(d, matches[0].hash, AbortSignal.timeout(15000)).catch(() => null)
+        }
+        setResult({ d, check, signature })
+      }
+    } catch {
+      setError("proof.invalid")
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
   }
-
-  async function compare() {
-    if (!taskId.trim()) return;
-    reset();
-    setBusy(true);
+  async function load(bundle: PackageData, altered = false) {
+    const d = parseEvidence(bundle.json)
+    const zip = decodeZip(bundle.zip)
+    if (altered) zip[42] ^= 1
+    const input = { json: bundle.json, zip }
+    for (const [ref, file] of [
+      [jsonInput, new File([bundle.json], "evidence.json")],
+      [zipInput, new File([zip], altered ? "modified.zip" : "delivery.zip")],
+    ] as const) {
+      if (ref.current && typeof DataTransfer !== "undefined") {
+        const transfer = new DataTransfer()
+        transfer.items.add(file)
+        ref.current.files = transfer.files
+      }
+    }
+    setFiles(input)
+    setTask(d.task_id)
+    setAgent(d.agent.handle)
+    await verify(input, d.task_id, d.agent.handle)
+  }
+  const initialLookup = useEffectEvent(() => {
+    if (started.current || !configured) return
+    started.current = true
+    if (testnetPreview && !realAgents && task && agent && !params.has("package")) {
+      setBusy(true)
+      void fetch("/api/testnet-example?" + new URLSearchParams({ task_id: task, handle: agent }), {
+        credentials: "omit",
+      })
+        .then(async (r) => {
+          if (!r.ok) throw Error()
+          await load(await r.json())
+        })
+        .catch(() => verify(files, task, agent))
+      return
+    }
+    if ((localDemo || testnetPreview) && params.has("package")) {
+      try {
+        const key = "proof:" + task + ":" + agent
+        const data = sessionStorage.getItem(key)
+        sessionStorage.removeItem(key)
+        if (data) {
+          void load(JSON.parse(data)).catch(() => setError("proof.invalid"))
+          return
+        }
+      } catch {
+        setError("proof.invalid")
+        return
+      }
+    }
+    if (task && task.length <= 64) void verify(files, task, agent)
+  })
+  useEffect(() => {
+    setReady(true)
+    initialLookup()
+  }, [])
+  async function example(altered: boolean) {
+    clear()
+    setBusy(true)
     try {
-      const r = await fetch(`${MARKETPLACE_API}/api/verify`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          task_id: taskId.trim(),
-          brief,
-          output,
-          agent_handle: agentHandle,
-          called_tools: [],
-        }),
-      });
-      const body = await r.json();
-      if (!r.ok) throw new Error(body?.detail ?? `HTTP ${r.status}`);
-      setComparison(body);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const response = await fetch(
+        testnetPreview
+          ? "/api/testnet-example" + (params.has("task_id") ? "?" + params.toString() : "")
+          : "http://127.0.0.1:5058/sample-evidence",
+        {
+          credentials: "omit",
+          signal: AbortSignal.timeout(8000),
+        },
+      )
+      if (!response.ok) return setError("proof.noExample")
+      await load(await response.json(), altered)
+    } catch {
+      setError("proof.unavailable")
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
   }
-
-  const result = comparison ?? lookup;
-
+  async function choose(file: File | undefined, json: boolean) {
+    clear()
+    setBusy(true)
+    const next = json ? { ...files, json: "" } : { ...files, zip: undefined }
+    setFiles(next)
+    try {
+      if (!file) return
+      if (!file.size || file.size > (json ? 1000000 : 50000000)) throw Error("Invalid size")
+      if (json) {
+        const text = await file.text()
+        const d = parseEvidence(text)
+        setFiles({ ...next, json: text })
+        setTask(d.task_id)
+        setAgent(d.agent.handle)
+      } else setFiles({ ...next, zip: new Uint8Array(await file.arrayBuffer()) })
+    } catch {
+      setError("proof.invalid")
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
-    <div className="page">
+    <div className="page proof-page">
       <section className="workspace-banner is-dark">
-        <div className="section-label">{t("verify.kicker")}</div>
+        <div className="section-label">{t("verify.kicker")} · Escrow V2</div>
         <h1 className="t-hero">{t("verify.title")}</h1>
-        <p className="t-intro">{t("verify.intro")}</p>
+        <p className="t-intro">{t("proof.intro")}</p>
       </section>
-
-      <section
-        className="card"
-        style={{
-          marginBottom: 24,
-          background: "var(--surface2)",
-          borderColor: "var(--border2)",
+      {localDemo || (testnetPreview && !realAgents) ? (
+        <section className="card market-detail">
+          <div className="section-label">{t(testnetPreview ? "proof.live" : "proof.local")}</div>
+          <div className="pay-actions">
+            {[false, true].map((a) => (
+              <button
+                key={String(a)}
+                disabled={!ready || busy}
+                className={a ? "btn-ghost" : "btn-primary"}
+                onClick={() => example(a)}
+              >
+                {t(a ? "proof.altered" : "proof.example")}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <a
+          className="market-link"
+          href={EXPLORER_URL + "/contract/" + contract}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Testnet · {contract} ↗
+        </a>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void verify(files, task.trim(), agent.trim())
         }}
       >
-        <div className="t-small t-wrap" style={{ color: "var(--accent)", margin: 0 }}>
-          <strong style={{ fontWeight: 600 }}>{t("verify.whyTitle")}</strong>{" "}
-          {t("verify.whyBody")}
-        </div>
-      </section>
-
-      <section className="card" style={{ marginBottom: 20 }}>
-        <label className="field-label" htmlFor="v-task">{t("verify.taskId")}</label>
-        <input
-          id="v-task"
-          className="input"
-          value={taskId}
-          onChange={(e) => setTaskId(e.target.value)}
-          /* Was a real 32-character id, which reads as a value already loaded
-             rather than as an example of what to type. */
-          placeholder={t("verify.taskIdPlaceholder")}
-          style={{ marginBottom: 14 }}
-        />
-
-        <button
-          className="btn-primary btn-inline"
-          onClick={readChain}
-          disabled={busy || !taskId.trim()}
-          style={{ marginBottom: 22 }}
-        >
-          {busy ? t("verify.reading") : t("verify.read")}
-        </button>
-
-        <div
-          style={{
-            borderTop: "1px solid var(--border)",
-            paddingTop: 18,
-          }}
-        >
-          <p className="t-small" style={{ margin: "0 0 14px" }}>{t("verify.compareHelp")}</p>
-
-          <label className="field-label" htmlFor="v-agent">{t("verify.agentHandle")}</label>
-          <input
-            id="v-agent"
-            className="input"
-            value={agentHandle}
-            onChange={(e) => setAgentHandle(e.target.value)}
-            placeholder={t("verify.agentPlaceholder")}
-            style={{ marginBottom: 12 }}
-          />
-
-          <label className="field-label" htmlFor="v-brief">{t("verify.brief")}</label>
-          <textarea
-            id="v-brief"
-            className="input"
-            value={brief}
-            onChange={(e) => setBrief(e.target.value)}
-            rows={3}
-            placeholder={t("verify.briefPlaceholder")}
-            style={{ marginBottom: 12, fontFamily: "var(--mono)", fontSize: 12 }}
-          />
-
-          <label className="field-label" htmlFor="v-output">{t("verify.deliverable")}</label>
-          <textarea
-            id="v-output"
-            className="input"
-            value={output}
-            onChange={(e) => setOutput(e.target.value)}
-            rows={6}
-            placeholder={t("verify.deliverablePlaceholder")}
-            style={{ marginBottom: 14, fontFamily: "var(--mono)", fontSize: 12 }}
-          />
-
-          <button
-            className="btn-ghost btn-inline"
-            onClick={compare}
-            disabled={busy || !taskId.trim()}
-          >
-            {busy ? t("verify.comparing") : t("verify.compare")}
-          </button>
-        </div>
-      </section>
-
-      {/* An error and a result are mutually exclusive: `reset()` clears both
-          before either request, so only one of these two blocks can render. */}
-      {error && (
-        <div style={{ marginBottom: 20 }}>
-          <ErrorState
-            title={t("verify.errorTitle")}
-            hint={t("verify.errorHint")}
-            detail={error}
-          />
-        </div>
-      )}
-
-      {result && (
-        <section className="card" style={{ marginBottom: 20 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              marginBottom: 16,
-            }}
-          >
-            <Verdict value={result.verdict} fallback={t("verify.notAttested")} />
-            {comparison && (
-              <span
-                style={{
-                  fontFamily: "var(--mono)",
-                  fontSize: 11,
-                  textTransform: "uppercase",
-                  letterSpacing: ".06em",
-                  padding: "3px 8px",
-                  borderRadius: 0,
-                  color: comparison.matches ? "var(--text)" : "var(--text)",
-                  background: comparison.matches
-                    ? "var(--surface2)"
-                    : "var(--surface2)",
-                  border: `1px solid ${
-                    comparison.matches
-                      ? "var(--border2)"
-                      : "var(--border2)"
-                  }`,
+        <fieldset disabled={!ready || busy || !configured} className="card market-detail">
+          <p>{t("proof.hint")}</p>
+          <div className="pay-cols">
+            <label>
+              {t("verify.taskId")}
+              <input
+                id="v-task"
+                className="input"
+                required
+                maxLength={64}
+                value={task}
+                placeholder={t("verify.taskIdPlaceholder")}
+                onChange={(e) => {
+                  clear()
+                  setTask(e.target.value)
                 }}
-              >
-                {comparison.matches ? t("verify.hashMatches") : t("verify.hashDiffers")}
-              </span>
-            )}
+              />
+            </label>
+            <label>
+              {t("verify.agentHandle")}
+              <input
+                className="input"
+                value={agent}
+                placeholder={t("verify.agentPlaceholder")}
+                onChange={(e) => {
+                  clear()
+                  setAgent(e.target.value)
+                }}
+              />
+            </label>
           </div>
-
-          {comparison && (
-            <p
-              style={{
-                fontSize: 15,
-                lineHeight: 1.6,
-                margin: "0 0 18px",
-                color: comparison.matches && comparison.verdict === "passed"
-                  ? "var(--fg)"
-                  : "var(--text)",
-              }}
-            >
-              {comparison.conclusion}
-            </p>
-          )}
-
-          {!result.attested && result.note && (
-            <p style={{ fontSize: 14, color: "var(--muted)", lineHeight: 1.6, margin: "0 0 18px" }}>
-              {result.note}
-            </p>
-          )}
-
-          <dl style={{ display: "grid", gap: 10, margin: 0, fontSize: 13 }}>
-            {comparison && (
-              <>
-                <Row label={t("verify.yourHash")}>
-                  <Mono>{comparison.computed_hash}</Mono>
-                </Row>
-                {comparison.attested_hash && (
-                  <Row label={t("verify.chainHash")}>
-                    <Mono>{comparison.attested_hash}</Mono>
-                  </Row>
-                )}
-              </>
-            )}
-            {!comparison && result.evidence_hash && (
-              <Row label={t("verify.evidenceHash")}>
-                <Mono>{result.evidence_hash}</Mono>
-              </Row>
-            )}
-            {result.agent && (
-              <Row label={t("verify.agentPaid")}>
-                <Mono>{result.agent}</Mono>
-              </Row>
-            )}
-            {result.attested_at && (
-              <Row label={t("verify.attestedAt")}>
-                <Mono>
-                  {new Date(result.attested_at * 1000).toISOString()}
-                </Mono>
-              </Row>
-            )}
-            {result.contract && (
-              <Row label={t("verify.contract")}>
-                {result.explorer ? (
-                  <a
-                    href={result.explorer}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ color: "var(--accent)" }}
-                  >
-                    <Mono>{result.contract}</Mono>
-                  </a>
-                ) : (
-                  <Mono>{result.contract}</Mono>
-                )}
-              </Row>
-            )}
-          </dl>
-
-          {comparison?.checks && comparison.checks.length > 0 && (
-            <div style={{ marginTop: 20, borderTop: "1px solid var(--border)", paddingTop: 16 }}>
-              <div className="field-label" style={{ marginBottom: 10 }}>
-                {t("verify.checksTitle")}
-              </div>
-              <div style={{ display: "grid", gap: 8 }}>
-                {comparison.checks.map((c) => (
-                  <div
-                    key={c.name}
-                    style={{ display: "flex", gap: 10, alignItems: "baseline", fontSize: 12 }}
-                  >
-                    <span
-                      style={{
-                        fontFamily: "var(--mono)",
-                        color: c.passed ? "var(--text)" : "var(--text)",
-                        minWidth: 14,
-                      }}
-                    >
-                      {c.passed ? "ok" : "✗"}
-                    </span>
-                    {/* The backend names these in English snake_case. They
-                        are mapped to a phrase by key here; the raw name stays
-                        beside it, because it is what a developer greps for.
-                        The backend is untouched. */}
-                    <span className="t-wrap" style={{ flex: 1 }}>
-                      {checkLabel(c.name, t)}
-                      <span style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--dim)" }}>
-                        {" "}{c.name}
-                      </span>
-                      <div style={{ color: "var(--muted)" }}>{c.detail}</div>
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <p className="t-small t-wrap" style={{ marginTop: 14 }}>
-                {t("verify.checksNote")}
-              </p>
+          <div className="pay-cols" key={version}>
+            <label>
+              {t("proof.json")}
+              <input
+                ref={jsonInput}
+                type="file"
+                accept=".json"
+                onChange={(e) => choose(e.target.files?.[0], true)}
+              />
+            </label>
+            <label>
+              {t("proof.zip")}
+              <input
+                ref={zipInput}
+                type="file"
+                accept=".zip"
+                onChange={(e) => choose(e.target.files?.[0], false)}
+              />
+            </label>
+          </div>
+          {files.json && <EvidenceFiles {...files} />}
+          <p className="t-small">{t("proof.privacy")}</p>
+          <div className="pay-actions">
+            <button disabled={!task.trim() || Boolean(files.zip && !files.json)} className="btn-primary">
+              {t(busy ? "common.loading" : files.json ? "proof.run" : "proof.record")}
+            </button>
+            <button className="btn-ghost" type="button" onClick={reset}>
+              {t("proof.clear")}
+            </button>
+          </div>
+        </fieldset>
+      </form>
+      {(!configured || error) && (
+        <p className="card" role="alert">
+          {t(!configured ? "proof.config" : error!)}
+        </p>
+      )}
+      {records.length > 0 && (
+        <section ref={outcome} className="card market-detail" aria-live="polite">
+          {records.map((r) => (
+            <div key={r.handle}>
+              <strong>
+                {r.handle} · {t("proof.anchor")}
+              </strong>
+              <code>{r.hash ?? t("proof.pending")}</code>
             </div>
-          )}
+          ))}
+          {result && <Comparison {...result} />}
         </section>
       )}
     </div>
-  );
-}
-
-/**
- * Label and value. The hard `190px 1fr` grid left about 140px for a 64-character
- * hash on a phone; `auto-fit` drops it to one column when there is no room.
- */
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "4px 12px" }}>
-      <dt style={{ color: "var(--muted)" }}>{label}</dt>
-      <dd style={{ margin: 0 }}>{children}</dd>
-    </div>
-  );
-}
-
-/** The four structural checks, by the name the backend sends. */
-function checkLabel(name: string, t: (k: Key) => string): string {
-  const key = `verify.check.${name}` as Key;
-  const label = t(key);
-  // `t` returns the key itself when there is no entry — a new check added
-  // backend-side should show its own name rather than "verify.check.whatever".
-  return label === key ? name : label;
+  )
 }

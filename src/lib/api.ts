@@ -1,3 +1,4 @@
+import { localDemo, testnetPreview,realAgents } from "@/lib/local-demo";
 import type { AgentCard, Task, DeployResult, ExecuteResult } from "@/lib/types";
 import { MCP_META_URL } from "@/lib/env";
 
@@ -9,14 +10,15 @@ export function authHeaders(extra?: Record<string, string>): Record<string, stri
 
 async function fetchJSON<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API}${path}`, init);
+  if(realAgents&&!res.ok)throw Error("Agent card HTTP "+res.status);
   if (res.status === 401) {
     throw new Error("Unauthorized — connect your wallet");
   }
   return res.json();
 }
 
-export async function getAgentCard(): Promise<AgentCard> {
-  return fetchJSON("/.well-known/agent-card.json");
+export async function getAgentCard(lang = "es", signal?: AbortSignal): Promise<AgentCard> {
+  return fetchJSON("/.well-known/agent-card.json" + (localDemo || testnetPreview ? "?lang=" + lang : ""), {signal});
 }
 
 export async function getRecentTasks(limit = 20): Promise<{ tasks: Task[]; count: number }> {

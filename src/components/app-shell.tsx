@@ -18,6 +18,8 @@ import { BrujulaWordmark } from "@/components/logo/BrujulaWordmark"
 import type { IconName } from "@/components/px"
 import { LangSwitch } from "@/components/lang-switch"
 import { EscrowBar } from "@/components/escrow-bar"
+import { TestnetWallet } from "@/components/testnet-wallet"
+import { localDemo, testnetPreview } from "@/lib/local-demo"
 import { getProfile, signOut } from "@/lib/account"
 import { prepareWallet } from "@/lib/marketplace"
 import { useI18n, type Key } from "@/lib/i18n"
@@ -27,6 +29,7 @@ import { EXPLORER_URL, NETWORK_LABEL, landingUrl } from "@/lib/env"
 const SECTIONS: { href: string; key: Key; icon: IconName }[] = [
   { href: "/agentes", key: "nav.agents", icon: "user" },
   { href: "/pm", key: "nav.pm", icon: "list" },
+  { href: "/dashboard", key: "activity.nav", icon: "bars" },
   { href: "/escrows", key: "nav.escrows", icon: "lock" },
   { href: "/verify", key: "nav.verify", icon: "shield" },
   { href: "/hire", key: "nav.hire", icon: "spark" },
@@ -47,7 +50,8 @@ const COMING: { key: Key; icon: IconName }[] = [
 
 const EXPLORER = EXPLORER_URL
 
-const NETWORK = NETWORK_LABEL
+const sections = testnetPreview ? SECTIONS.filter(s => ["/dashboard","/verify","/agentes","/escrows"].includes(s.href)) : SECTIONS
+const NETWORK = localDemo ? "Local" : NETWORK_LABEL
 
 /**
  * `address` is null for a visitor with no session. Only the public screens
@@ -69,7 +73,7 @@ export function AppShell({ address, children }: { address: string | null; childr
   //
   // A visitor has no profile to ask for, and asking would only collect a 401.
   useEffect(() => {
-    if (!address) return
+    if (!address || pathname === "/verify" || pathname === "/dashboard") return
     let cancelled = false
     getProfile()
       .then((p) => !cancelled && setName(p.display_name))
@@ -77,21 +81,33 @@ export function AppShell({ address, children }: { address: string | null; childr
     return () => {
       cancelled = true
     }
-  }, [address])
+  }, [address, pathname])
 
   // The balance used to live in the header's dropdown, which no longer
   // exists. It is read once per mount rather than per dropdown-open, because
   // here it is always on screen.
   useEffect(() => {
-    if (!address) return
+    if (!address || pathname === "/verify" || pathname === "/dashboard") return
     let cancelled = false
+    if (localDemo) {
+      const refresh = () => import("@/lib/escrow-client")
+        .then(({ ledger }) => ledger())
+        .then(({ balance }) => { if (!cancelled) setBalance(balance.replace(/\.?0+$/, "")) })
+        .catch(() => { if (!cancelled) setBalance("") })
+      void refresh()
+      window.addEventListener("escrow:changed", refresh)
+      return () => {
+        cancelled = true
+        window.removeEventListener("escrow:changed", refresh)
+      }
+    }
     prepareWallet(address)
       .then((r) => !cancelled && setBalance(r.usdc_balance_display ?? "0"))
       .catch(() => !cancelled && setBalance(""))
     return () => {
       cancelled = true
     }
-  }, [address])
+  }, [address, pathname])
 
   async function copyAddress() {
     if (!address) return
@@ -115,20 +131,20 @@ export function AppShell({ address, children }: { address: string | null; childr
     // to decide you are signed in, and sign-out no longer leaves that key
     // behind. Between the two, the loop has nothing left to feed on. It
     // lives on its own host since the split.
-    router.push(landingUrl("/"))
+    router.push(localDemo ? "/login" : landingUrl("/"))
   }
 
   return (
     <div className="app-shell">
       <aside className="app-sidebar is-dark">
-        <Link href="/agentes" style={{ textDecoration: "none", color: "var(--text)", padding: "0 10px" }}>
+        <Link href={testnetPreview?"/dashboard":"/agentes"} style={{ textDecoration: "none", color: "var(--text)", padding: "0 10px" }}>
           <BrujulaWordmark height={34} />
         </Link>
 
         <div>
           <div className="side-label">{t("nav.platform")}</div>
           <nav className="side-nav" aria-label={t("nav.label")}>
-            {SECTIONS.map((s) => (
+            {sections.map((s) => (
               <Link key={s.href} href={s.href} aria-current={isSectionActive(s.href, pathname) ? "page" : undefined}>
                 <span className="side-ico" aria-hidden="true"><OrbitIcon name={s.icon} /></span>
                 {t(s.key)}
@@ -150,7 +166,7 @@ export function AppShell({ address, children }: { address: string | null; childr
           </nav>
         </div>
 
-        {!address && (
+        {!address && !testnetPreview && (
           <div className="side-foot">
             <GuestBox pathname={pathname} />
           </div>
@@ -161,6 +177,7 @@ export function AppShell({ address, children }: { address: string | null; childr
           <div className="side-wallet">
             <small>{t("nav.networkLabel", { network: NETWORK })}</small>
 
+            {pathname !== "/verify" && pathname !== "/dashboard" && <>
             <div className="side-wallet-row">
               <span style={{ color: "var(--muted)" }}>{t("header.balance")}</span>
               <span style={{ color: "var(--text)", fontSize: 9 }} aria-hidden="true">■</span>
@@ -180,6 +197,7 @@ export function AppShell({ address, children }: { address: string | null; childr
               )}
             </div>
 
+            </>}
             <button
               type="button"
               onClick={copyAddress}
@@ -198,7 +216,7 @@ export function AppShell({ address, children }: { address: string | null; childr
               </span>
             </button>
 
-            <a
+            {!localDemo && <a
               href={`${EXPLORER}/account/${address}`}
               target="_blank"
               rel="noreferrer noopener"
@@ -206,7 +224,7 @@ export function AppShell({ address, children }: { address: string | null; childr
               style={{ display: "block", marginTop: 9, color: "var(--text)", fontFamily: "var(--mono)", fontSize: 11, textDecoration: "underline", textUnderlineOffset: 3 }}
             >
               {t("header.explorer")} ↗
-            </a>
+            </a>}
           </div>
           <button className="btn-ghost btn-sm" onClick={leave}>
             ← {t("auth.signOut")}
@@ -226,7 +244,7 @@ export function AppShell({ address, children }: { address: string | null; childr
           <div className="top-actions">
             <LangSwitch />
             <span className="status-pill"><i aria-hidden="true" /> {NETWORK}</span>
-            {address ? (
+            {testnetPreview ? <TestnetWallet /> : address ? (
               <span className="avatar" title={name || short}>{initial}</span>
             ) : (
               <Link
@@ -242,7 +260,7 @@ export function AppShell({ address, children }: { address: string | null; childr
 
         {/* On a phone the sidebar is hidden, so the sections come back as the
             horizontal row they were before this redesign. */}
-        <MobileNav sections={SECTIONS} pathname={pathname} />
+        <MobileNav sections={sections} pathname={pathname} />
 
         <div className="app-content">{children}</div>
 

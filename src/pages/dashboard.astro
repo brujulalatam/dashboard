@@ -1,0 +1,12 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro"
+import DashboardIsland from "@/islands/dashboard"
+import { optionalAppSession } from "@/lib/app-session"
+import { pageProps } from "@/lib/page"
+
+const address = optionalAppSession(Astro.cookies)
+---
+
+<BaseLayout noindex>
+  <DashboardIsland client:load address={address} {...pageProps(Astro)} />
+</BaseLayout>

@@ -1,3 +1,4 @@
+import {mockRegistry} from "@/test/registry-fixture";
 /**
  * The home page is the agent catalogue.
  *
@@ -49,8 +50,11 @@ const SKILLS = [
   { id: "test-tool-1792540296", name: "Leftover", description: "x", tags: [], examples: [] },
 ];
 
+afterEach(()=>vi.unstubAllGlobals())
+
 beforeEach(() => {
   vi.clearAllMocks();
+  mockRegistry(SKILLS.map(s=>s.id));
   window.sessionStorage.clear();
   window.history.replaceState(null, "", "/agentes");
 });
@@ -73,7 +77,7 @@ describe("Catalogue", () => {
     expect(screen.queryByText("Leftover")).toBeNull();
   });
 
-  test("the PM is featured and links to its own screen", async () => {
+  test("the PM is featured and links to its registry record", async () => {
     mockCard.mockResolvedValue({ skills: SKILLS } as any);
     render(<HomePage />);
 
@@ -81,7 +85,7 @@ describe("Catalogue", () => {
       expect(screen.getByText(es["home.startHere"] as string)).toBeInTheDocument();
     });
     const featured = screen.getByText("PM Planner").closest("a");
-    expect(featured).toHaveAttribute("href", "/pm");
+    expect(featured).toHaveAttribute("href", "/explore?agent=pm-planner");
   });
 
   /**
@@ -165,6 +169,7 @@ describe("Catalogue", () => {
    * must not look the same — that confusion is what `/explore` shipped.
    */
   test("a failed registry read is an error, not an empty catalogue", async () => {
+    vi.stubGlobal("fetch",vi.fn().mockRejectedValue(new Error("offline")))
     mockCard.mockRejectedValue(new Error("connection refused"));
     render(<HomePage />);
 

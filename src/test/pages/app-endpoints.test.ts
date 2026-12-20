@@ -10,7 +10,7 @@ import { createHmac } from "node:crypto"
 import * as Session from "@/pages/api/session"
 import * as Profile from "@/pages/api/profile"
 import * as Pm from "@/pages/api/pm"
-import { hasProfile, requireAppSession } from "@/lib/app-session"
+import { requireAppSession } from "@/lib/app-session"
 import { SESSION_COOKIE } from "@/lib/session"
 import { isProtected, loginRedirect } from "@/middleware"
 import { astroContainer, dashboardRequest, setCookies } from "@/test/astro-container"
@@ -160,17 +160,9 @@ describe("the wall", () => {
       redirect: "/login?motivo=vencida",
     })
 
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ registered: false })))
-    expect(await requireAppSession(jar({ [SESSION_COOKIE]: mint() }))).toEqual({ ok: false, redirect: "/register" })
-
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ registered: true })))
+    const fetcher = vi.fn()
+    vi.stubGlobal("fetch", fetcher)
     expect(await requireAppSession(jar({ [SESSION_COOKIE]: mint() }))).toEqual({ ok: true, address: WALLET })
-  })
-
-  test("hasProfile fails open when the API is down", async () => {
-    expect(await hasProfile("tok", (async () => {
-      throw new TypeError("down")
-    }) as typeof fetch)).toBe(true)
-    expect(await hasProfile("tok", (async () => new Response("", { status: 503 })) as typeof fetch)).toBe(true)
+    expect(fetcher).not.toHaveBeenCalled()
   })
 })

@@ -1,3 +1,4 @@
+import {mockRegistry,registry} from "@/test/registry-fixture";
 import type { MockedFunction } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { es } from "@/lib/i18n/es";
@@ -11,8 +12,11 @@ import { getAgentCard } from "@/lib/api";
 
 const mockGetAgentCard = getAgentCard as MockedFunction<typeof getAgentCard>;
 
+afterEach(()=>vi.unstubAllGlobals())
+
 beforeEach(() => {
   vi.clearAllMocks();
+  mockRegistry([]);
 });
 
 describe("Explore page", () => {
@@ -80,6 +84,7 @@ describe("Explore page", () => {
   });
 
   test("each skill card has a Stellar Expert link to the Tool Registry contract", async () => {
+    mockRegistry(["deep-research","summarize"])
     mockGetAgentCard.mockResolvedValue({
       skills: [
         { id: "deep-research", name: "Deep Research", description: "d", tags: [], examples: [] },
@@ -95,7 +100,7 @@ describe("Explore page", () => {
 
     const registryLinks = Array.from(document.querySelectorAll("a")).filter((a) =>
       (a.getAttribute("href") || "").includes(
-        "stellar.expert/explorer/testnet/contract/CARJRAXMYOM7TNNCR2K4OVZTO6BYUTUIW5AB2ZHDSF5UZXBSWU7YZQBW"
+        "stellar.expert/explorer/testnet/contract/"+registry
       )
     );
     // One link per skill card

@@ -2,19 +2,26 @@
  * Tests for wallet.ts — Stellar Wallets Kit with localStorage persistence.
  */
 
-const { mockAuthModal, mockSignTransaction, mockGetAddress, mockDisconnect, mockInit, mockSetWallet } = vi.hoisted(() => ({
-  mockAuthModal: vi.fn(),
-  mockSignTransaction: vi.fn(),
-  mockGetAddress: vi.fn(),
-  mockDisconnect: vi.fn(),
-  mockInit: vi.fn(),
-  mockSetWallet: vi.fn(),
+const { mockSignMessage, mockNetwork } = vi.hoisted(() => ({
+  mockSignMessage: vi.fn(),
+  mockNetwork: vi.fn(),
 }));
+const { mockAuthModal, mockSignTransaction, mockGetAddress, mockDisconnect, mockInit, mockSetWallet } =
+  vi.hoisted(() => ({
+    mockAuthModal: vi.fn(),
+    mockSignTransaction: vi.fn(),
+    mockGetAddress: vi.fn(),
+    mockDisconnect: vi.fn(),
+    mockInit: vi.fn(),
+    mockSetWallet: vi.fn(),
+  }));
 
 vi.mock("@creit.tech/stellar-wallets-kit", () => ({
   StellarWalletsKit: {
     init: mockInit,
     authModal: mockAuthModal,
+    signMessage: mockSignMessage,
+    getNetwork: mockNetwork,
     signTransaction: mockSignTransaction,
     getAddress: mockGetAddress,
     disconnect: mockDisconnect,
@@ -42,9 +49,15 @@ vi.mock("@stellar/freighter-api", () => ({
 const mockStorage: Record<string, string> = {};
 const localStorageMock = {
   getItem: vi.fn((key: string) => mockStorage[key] ?? null),
-  setItem: vi.fn((key: string, value: string) => { mockStorage[key] = value; }),
-  removeItem: vi.fn((key: string) => { delete mockStorage[key]; }),
-  clear: vi.fn(() => { Object.keys(mockStorage).forEach(k => delete mockStorage[k]); }),
+  setItem: vi.fn((key: string, value: string) => {
+    mockStorage[key] = value;
+  }),
+  removeItem: vi.fn((key: string) => {
+    delete mockStorage[key];
+  }),
+  clear: vi.fn(() => {
+    Object.keys(mockStorage).forEach((k) => delete mockStorage[k]);
+  }),
   length: 0,
   key: vi.fn(),
 };
@@ -121,5 +134,33 @@ describe("getPublicKey", () => {
     await connectWallet();
     const key = await getPublicKey();
     expect(key).toBe("GXYZ123");
+  });
+});
+
+describe("SEP-53", () => {
+  test("rejects a different network before signing", async () => {
+    mockNetwork.mockResolvedValueOnce({
+      networkPassphrase: "Public Global Stellar Network ; September 2015",
+    });
+    const { signMessage } = await import("@/lib/wallet");
+    await expect(signMessage("challenge", "GCLIENT")).rejects.toThrow("Stellar Testnet");
+    expect(mockSignMessage).not.toHaveBeenCalled();
+  });
+  test("a cancelled message never falls back to a transaction", async () => {
+    mockNetwork.mockResolvedValueOnce({ networkPassphrase: "Test SDF Network ; September 2015" });
+    mockSignMessage.mockRejectedValueOnce(new Error("cancelled"));
+    const { signMessage } = await import("@/lib/wallet");
+    await expect(signMessage("challenge", "GCLIENT")).rejects.toThrow("cancelled");
+    expect(mockSignTransaction).not.toHaveBeenCalled();
+  });
+  test("signs only with the requested wallet", async () => {
+    mockNetwork.mockResolvedValueOnce({ networkPassphrase: "Test SDF Network ; September 2015" });
+    mockSignMessage.mockResolvedValueOnce({ signedMessage: "signed", signerAddress: "GCLIENT" });
+    const { signMessage } = await import("@/lib/wallet");
+    expect(await signMessage("challenge", "GCLIENT")).toBe("signed");
+    expect(mockSignMessage).toHaveBeenCalledWith(
+      "challenge",
+      expect.objectContaining({ address: "GCLIENT" }),
+    );
   });
 });

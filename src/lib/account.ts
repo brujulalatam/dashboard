@@ -102,7 +102,7 @@ export async function signOut(): Promise<void> {
 
   try {
     const { clearSessionToken } = await import("@/lib/wallet-auth")
-    clearSessionToken()
+    await clearSessionToken()
   } catch {
     // Storage disabled or unavailable; nothing to clear.
   }

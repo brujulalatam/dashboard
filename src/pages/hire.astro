@@ -4,7 +4,8 @@ import HireIsland from "@/islands/hire"
 import { requireAppSession } from "@/lib/app-session"
 import { pageProps } from "@/lib/page"
 
-const gate = await requireAppSession(Astro.cookies)
+import { testnetPreview } from "@/lib/local-demo"
+const gate = testnetPreview ? {ok:true as const,address:null} : await requireAppSession(Astro.cookies)
 if (!gate.ok) return Astro.redirect(gate.redirect, 307)
 ---
 

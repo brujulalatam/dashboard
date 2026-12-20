@@ -24,7 +24,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
 
 /** Same cookie name the session route sets. */
-export const SESSION_COOKIE = "brujula_session"
+export const SESSION_COOKIE = import.meta.env.DEV && import.meta.env.PUBLIC_LOCAL_IDENTITY === "1" ? "brujula_demo_session" : "brujula_session"
 
 export type Session = {
   /** The Stellar address that signed the challenge. */

@@ -10,6 +10,13 @@
   },
   "scripts": {
     "dev": "astro dev --port 3002",
+    "agents:check": "node scripts/testnet/agents-check.mjs",
+    "dev:agents": "node scripts/testnet/preview.mjs --agents",
+    "dev:testnet": "node scripts/testnet/preview.mjs",
+    "testnet:setup": "node scripts/testnet/setup-lab.mjs",
+    "testnet:check": "node scripts/testnet/run.mjs",
+    "testnet:verify": "node scripts/testnet/verify.mjs",
+    "dev:local": "node scripts/local-identity.mjs",
     "build": "astro build",
     "preview": "astro preview --port 3002",
     "start": "node ./dist/server/entry.mjs",

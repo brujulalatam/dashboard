@@ -215,3 +215,95 @@
 .delivery-panel { padding:clamp(16px,3vw,32px); background:white; border:1px solid var(--border); }
 .delivery-panel .border { border-radius:16px; }
 .delivery-panel button { border-radius:40px; }
+
+/* Registry V2 shares the catalogue's cards, buttons and palette. */
+.market-local { font:500 12px var(--mono);color:#415584;margin:0 0 16px; }
+.market-tools,.market-meta,.market-tags { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px; }
+.market-tools { margin-top:17px;font-size:14px; }
+.market-tools label { display:flex;align-items:center;gap:8px;cursor:pointer; }
+.market-tools input { width:16px;height:16px;accent-color:#273e83; }
+.market-link,.market-tools a { color:#34529a;font-weight:550;font-size:14px;text-decoration:none; }
+.market-link:hover,.market-tools a:hover { text-decoration:underline; }
+.skill-card .market-link { margin-top:18px; }
+.agent-stats { width:100%;border-top:1px solid var(--border);margin-top:16px;padding-top:14px; }
+.market-meta { font-size:12px;line-height:1.55;color:#535d73; }
+.market-meta strong { font-size:14px;color:var(--text);white-space:nowrap; }
+.market-meta .is-available { color:#14664c;font-weight:550; }
+.is-available::before { content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#268562;margin-right:6px;vertical-align:middle; }
+.market-numbers { display:flex;justify-content:space-between;gap:6px;margin:14px 0 0;flex-wrap:wrap; }
+.market-numbers div { display:flex;flex-direction:column-reverse;gap:2px; }
+.market-numbers dd { margin:0;font-size:17px;font-weight:550;font-variant-numeric:tabular-nums; }
+.market-numbers dt { font-size:11px;color:#58647c; }
+.planner-action .agent-stats { min-width:min(280px,100%);margin:0;border:0;padding:0; }
+.planner-action { width:min(100%,300px); }
+.market-detail { display:grid;gap:14px;min-width:0;overflow-wrap:anywhere;margin-bottom:18px; }
+.market-detail > * { min-width:0; }
+.market-detail .agent-stats { max-width:540px;margin:0; }
+.market-tags { justify-content:flex-start; }
+.market-detail summary { font-weight:550;font-size:14px;cursor:pointer; }
+.market-detail .btn-primary { justify-self:start;text-decoration:none; }
+.market-identity { display:grid;grid-template-columns: minmax(130px,auto) minmax(0,1fr);gap:10px 20px;font-size:13px;margin-top:14px; }
+.market-identity dd { margin:0;font:12px/1.7 var(--mono);overflow-wrap:anywhere; }
+.market-draft { display:grid;gap:14px; }
+.market-draft textarea { height:auto;resize:vertical; }
+@media(max-width:640px){
+ .market-identity { grid-template-columns:minmax(0,1fr);gap:5px; }
+ .market-identity dd { margin-bottom:9px; }
+ .market-detail { padding:18px; }
+ .market-numbers dt {font-size:10px;}
+}
+
+.pay-box { display:grid;gap:16px;border-top:1px solid #dfe5f1;padding-top:20px;margin-top:8px;min-width:0; }
+.pay-box > *, .pay-cols > *, .pay-actions > * { min-width:0;max-width:100%; }
+.pay-row,.pay-actions { display:flex;align-items:center;flex-wrap:wrap;gap:12px; }
+.pay-row { justify-content:space-between; }
+.pay-row > .input { width:160px; }
+.pay-row small { display:block;color:#526180; }
+.pay-cols { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:16px; }
+.pay-box label,.pay-actions label { font-size:14px;font-weight:550; }
+.pay-box select,.pay-box textarea { margin-top:6px;width:100%; }
+.pay-box textarea { height:auto; }
+.pay-task { white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto; }
+.pay-box code,.market-detail code { font-size:12px;overflow-wrap:anywhere; }
+.pay-actions button:disabled { opacity:.5;cursor:not-allowed; }
+.market-detail .market-numbers dd { overflow-wrap:anywhere; }
+@media(max-width:560px){.market-detail > .market-numbers {grid-template-columns:1fr;gap:12px;text-align:left;}}
+
+.proof-page label { font-size:14px;font-weight:550; }
+.proof-page input { display:block;width:100%;margin-top:8px;min-width:0; }
+.proof-page input[type=file] { font-weight:400;padding:12px;border:1px dashed var(--border2);border-radius:12px; }
+.proof-page input::file-selector-button { font:inherit;font-weight:550;margin-right:8px;cursor:pointer; }
+.proof-page code { display:block;margin-top:5px;color:var(--muted); }
+.proof-page [data-match=true] { color:#087051; }
+.proof-page [data-match=false],.proof-page [role=alert] { color:#ad3038; }
+.proof-page .market-link { overflow-wrap:anywhere;cursor:pointer; }
+
+.activity { overflow-wrap:anywhere; }
+.activity .market-local { margin:0; }
+.activity .pay-row { gap:10px; }
+.activity-filters,.activity-layout { display:grid;gap:20px;margin:18px 0;grid-template-columns:minmax(0,1fr) minmax(295px,32%);align-items:start; }
+.activity-filters select { height:54px; }
+.activity-layout aside { grid-column:2;grid-row:1;min-width:0; }
+.activity-layout section { grid-column:1;grid-row:1;min-width:0; }
+.activity h2,.activity h3 { font-size:19px;font-weight:550;letter-spacing:-.03em; }
+.activity h3 a { color:inherit;text-decoration:none;margin-right:12px; }
+.activity h3 a:hover { text-decoration:underline; }
+.activity-rep,.activity-share,.activity-event { padding-top:12px;border-top:1px solid var(--border);font-size:13px; }
+.activity-rep,.activity-event { margin-top:15px; }
+.activity-event code,.activity-event a { display:block;font-size:12px; }
+.activity-totals { justify-content:space-around; }
+.activity-totals dd { font-size:22px; }
+.activity-totals dt { font-size:13px; }
+.activity-status { font-size:12px;font-weight:550;padding:5px 10px;background:#edf2ff;color:#354f95;border-radius:20px; }
+.status-Disputed,.status-Refunded { background:#fff2df;color:#86501b; }
+.status-Released,.status-Resolved { background:#e6f6ee;color:#126245; }
+@media(max-width:1050px){
+ .activity-layout { display:flex;flex-direction:column; }
+ .activity-layout > * { width:100%; }
+ .activity-layout aside { order:2; }
+}
+@media(max-width:680px){
+ .activity-filters { grid-template-columns:minmax(0,1fr);gap:10px; }
+ .activity-totals { gap:15px;justify-content:flex-start; }
+ .activity-totals dd { font-size:17px; }
+}

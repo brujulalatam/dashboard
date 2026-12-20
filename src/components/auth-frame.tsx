@@ -8,6 +8,7 @@
  * so only the right panel is a prop.
  */
 
+import { localDemo } from "@/lib/local-demo"
 import { Link } from "@/components/link"
 import type { ReactNode } from "react"
 import { Norte } from "@/components/norte"
@@ -30,7 +31,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
-          <Link href={landingUrl("/")} aria-label={t("common.home")} style={{ color: "#fff", textDecoration: "none" }}>
+          <Link href={localDemo ? "/agentes" : landingUrl("/")} aria-label={t("common.home")} style={{ color: "#fff", textDecoration: "none" }}>
             <BrujulaWordmark className="auth-mark" height={32} color="#fff" title="" />
           </Link>
           <span style={{ fontFamily: "var(--mono)", fontSize: 10, letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--dim)" }}>
@@ -50,7 +51,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
               {t("auth.heroB")} {t("auth.heroC")}
             </span>
           </h1>
-          <p className="t-intro auth-intro-copy" style={{ marginTop: 18 }}>{t("auth.heroIntro")}</p>
+          <p className="t-intro auth-intro-copy" style={{ marginTop: 18 }}>{t(localDemo ? "auth.demoIntro" : "auth.heroIntro")}</p>
         </div>
 
         <div className="auth-trust">
@@ -62,7 +63,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
       <section className="auth-panel">
         <div className="auth-panel-inner">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 28 }}>
-            <Link href={landingUrl("/")} className="back-action" style={{ margin: 0, textDecoration: "none" }}>
+            <Link href={localDemo ? "/agentes" : landingUrl("/")} className="back-action" style={{ margin: 0, textDecoration: "none" }}>
               ← {t("common.home")}
             </Link>
             <LangSwitch />

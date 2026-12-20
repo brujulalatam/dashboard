@@ -1,13 +1,12 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro"
 import VerifyIsland from "@/islands/verify"
-import { requireAppSession } from "@/lib/app-session"
+import { optionalAppSession } from "@/lib/app-session"
 import { pageProps } from "@/lib/page"
 
-const gate = await requireAppSession(Astro.cookies)
-if (!gate.ok) return Astro.redirect(gate.redirect, 307)
+const address = optionalAppSession(Astro.cookies)
 ---
 
 <BaseLayout noindex>
-  <VerifyIsland client:load address={gate.address} {...pageProps(Astro)} />
+  <VerifyIsland client:load address={address} {...pageProps(Astro)} />
 </BaseLayout>

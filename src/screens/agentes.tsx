@@ -1,75 +1,40 @@
-/**
- * The catalogue. What a person sees first, and the only screen that has to
- * answer "what can I do here".
- *
- * It used to be a landing page: hero, five numbered steps, three contract
- * addresses. All true, none of it a thing you could use — the only link out of
- * it went to /hire, so everything else the project had built was reachable
- * only by typing a URL.
- *
- * The agents are read from mcp-meta's agent card, which is what the registry
- * actually serves. Nothing here is invented: the mockup this follows showed
- * four agents with prices, star ratings and "1.284 contratos", and three of
- * those four do not exist. Showing a number we cannot stand behind is worse
- * than showing none.
- */
-
 import { useEffect, useMemo, useState } from "react"
 import { Norte } from "@/components/norte"
 import { AgentArt, OrbitIcon } from "@/components/orbit-icon"
 import { Link } from "@/components/link"
-import type { AgentCard } from "@/lib/types"
-import { getAgentCard } from "@/lib/api"
+import { useCatalogue } from "@/lib/use-catalogue"
+import { type Listing } from "@/lib/registry"
+import { MarketNotice, AgentStats, agentUrl } from "@/components/agent-record"
 import { useI18n, type Key } from "@/lib/i18n"
 import { EmptyState, ErrorState, Loading, resolveState } from "@/components/ui/states"
-import { DEMO_PRICE_USDC } from "@/lib/pm-contract"
-import { groupForChip, readPendingRequest, takeRequestFromUrl, type PendingRequest } from "@/lib/request-handoff"
 
-/** The one agent with a screen of its own. Everything else runs through /hire. */
+import {
+  groupForChip,
+  readPendingRequest,
+  takeRequestFromUrl,
+  type PendingRequest,
+} from "@/lib/request-handoff"
+
 const FEATURED = "pm-planner"
 
-/**
- * Skills left over from test runs and demos. They are in the registry and they
- * are not products; a catalogue that lists `test-tool-1792540296` is telling
- * the visitor something false about what this is.
- */
-const JUNK = /^(test-|demo-|tool-registry|httpcli)/
-
-/**
- * Tag groups.
- *
- * The filter row showed one chip per tag: 25 of them, two full rows on
- * desktop and a wall on a phone, with `adr` and `decision` sitting next to
- * each other as if they were different things.
- *
- * A word on where these come from, because it matters: there is no category
- * in the data. Not in the contract, not in the manifests, not in any
- * endpoint — only loose `tags`, on-chain `capabilities` that do not match
- * them, and `model_tier`. So this grouping is a presentation decision made
- * here, over tags that are real. If it should be data, it belongs in the
- * manifests; until then the tags keep working as search terms.
- */
 const GROUPS: { key: Key; tags: string[] }[] = [
-  { key: "home.group.planning", tags: ["planificación", "planificacion", "producto", "proyecto", "pm", "planning"] },
-  { key: "home.group.research", tags: ["research", "web", "trends", "news", "monitoring", "competitive", "intelligence", "business"] },
+  {
+    key: "home.group.planning",
+    tags: ["planificación", "planificacion", "producto", "proyecto", "pm", "planning"],
+  },
+  {
+    key: "home.group.research",
+    tags: ["research", "web", "trends", "news", "monitoring", "competitive", "intelligence", "business"],
+  },
   { key: "home.group.writing", tags: ["writing", "content", "blog", "summarize"] },
   { key: "home.group.technical", tags: ["architecture", "debate", "adr", "decision", "engineering"] },
   { key: "home.group.knowledge", tags: ["knowledge", "memory", "search", "learn"] },
 ]
 
-/** Where a skill goes when it is picked. Only the PM has its own path today. */
-function destination(id: string) {
-  if (id === FEATURED) return "/pm"
-  if (id === "adr-debate") return "/debate"
-  if (id.startsWith("knowledge-")) return "/knowledge"
-  return "/hire"
-}
-
 export default function HomePage() {
   const { t, tl } = useI18n()
-  const [card, setCard] = useState<AgentCard | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const { skills, loading, error, warning, retry } = useCatalogue()
+  const [onlyActive, setOnlyActive] = useState(false)
   const [query, setQuery] = useState("")
   const [group, setGroup] = useState<Key | null>(null)
   /** What the person asked for on the landing, if they came from there. */
@@ -80,28 +45,6 @@ export default function HomePage() {
   useEffect(() => {
     setRequest(takeRequestFromUrl() ?? readPendingRequest())
   }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    getAgentCard()
-      .then((c) => !cancelled && setCard(c))
-      .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => !cancelled && setLoading(false))
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const skills = useMemo(
-    () =>
-      (card?.skills ?? [])
-        .filter((s) => s.id && !JUNK.test(s.id))
-        // The agent card returns whatever order the registry walked, which
-        // changes between loads: the catalogue appeared to reshuffle itself.
-        // Sorted by name so the same list is the same list.
-        .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id, "es")),
-    [card],
-  )
 
   /** Only the groups that actually match something in the registry today. */
   const groups = useMemo(() => {
@@ -121,6 +64,7 @@ export default function HomePage() {
     const q = query.trim().toLowerCase()
     const active = group ? GROUPS.find((g) => g.key === group) : null
     return skills.filter((s) => {
+      if (onlyActive && !s.available) return false
       const tags = (s.tags ?? []).map((x) => x.toLowerCase())
       if (active && !active.tags.some((tag) => tags.includes(tag))) return false
       if (!q) return true
@@ -130,14 +74,12 @@ export default function HomePage() {
       // The group names are searchable too: offering "Investigación" as a
       // filter and then returning nothing for the same word typed into the
       // box reads as the search being broken.
-      const groupNames = GROUPS.filter((g) => g.tags.some((tag) => tags.includes(tag)))
-        .map((g) => t(g.key).toLowerCase())
-      return [s.name, s.description, ...tags, ...groupNames]
-        .join(" ")
-        .toLowerCase()
-        .includes(q)
+      const groupNames = GROUPS.filter((g) => g.tags.some((tag) => tags.includes(tag))).map((g) =>
+        t(g.key).toLowerCase(),
+      )
+      return [s.id, s.name, s.description, ...tags, ...groupNames].join(" ").toLowerCase().includes(q)
     })
-  }, [skills, query, group, t])
+  }, [skills, query, group, t, onlyActive])
 
   const featured = shown.find((s) => s.id === FEATURED)
   const rest = shown.filter((s) => s.id !== FEATURED)
@@ -146,7 +88,21 @@ export default function HomePage() {
   return (
     <div className="page catalogue">
       <section className="catalogue-hero is-dark">
-        <Norte face={state === "loading" ? "thinking" : state === "error" ? "error" : state === "empty" ? "attentive" : query || group ? "ready" : request ? "wink" : "idle"} />
+        <Norte
+          face={
+            state === "loading"
+              ? "thinking"
+              : state === "error"
+                ? "error"
+                : state === "empty"
+                  ? "attentive"
+                  : query || group
+                    ? "ready"
+                    : request
+                      ? "wink"
+                      : "idle"
+          }
+        />
         <div className="section-label">{t("home.kicker")}</div>
         <h1 className="t-hero">
           {t("home.titleA")} <span>{t("home.titleB")}</span>
@@ -160,6 +116,7 @@ export default function HomePage() {
         </p>
       )}
 
+      <MarketNotice warning={warning} retry={retry} />
       <section className="catalogue-tools">
         <div className="catalogue-search">
           <OrbitIcon name="search" />
@@ -186,17 +143,46 @@ export default function HomePage() {
             </button>
           ))}
         </div>
+        <div className="market-tools">
+          <label>
+            <input type="checkbox" checked={onlyActive} onChange={(e) => setOnlyActive(e.target.checked)} />
+            {t("market.filters")}
+          </label>
+          <Link href="/explore">{t("market.more")} →</Link>
+        </div>
       </section>
 
       {/* Exactly one of these four. `resolveState` is what guarantees it. */}
       {state === "loading" && <Loading title={t("home.loading")} />}
 
       {state === "error" && (
-        <ErrorState title={t("home.error")} hint={t("home.errorHint")} detail={error} />
+        <>
+          <ErrorState title={t("home.error")} hint={t("home.errorHint")} detail={error} />
+          <button className="btn-ghost" onClick={retry}>
+            {t("common.retry")}
+          </button>
+        </>
       )}
 
       {state === "empty" && (
-        <EmptyState title={t("home.empty")} hint={t("home.emptyHint")} />
+        <>
+          <EmptyState
+            title={skills.length ? t("home.empty") : t("market.zero")}
+            hint={skills.length ? t("home.emptyHint") : undefined}
+          />
+          {skills.length > 0 && (
+            <button
+              className="btn-ghost"
+              onClick={() => {
+                setOnlyActive(false)
+                setGroup(null)
+                setQuery("")
+              }}
+            >
+              {t("market.reset")}
+            </button>
+          )}
+        </>
       )}
 
       {state === "ready" && (
@@ -210,16 +196,22 @@ export default function HomePage() {
             <section style={{ paddingBottom: 60 }}>
               <div className="skill-grid">
                 {rest.map((s) => (
-                  <Link key={s.id} href={destination(s.id)} style={{ textDecoration: "none", color: "inherit" }}>
+                  <Link key={s.id} href={agentUrl(s.id)} style={{ textDecoration: "none", color: "inherit" }}>
                     <div className="card skill-card">
                       <AgentArt id={s.id} tags={s.tags ?? []} />
                       <h3 className="t-h3">{s.name}</h3>
-                      <div className="t-small t-wrap" style={{ flex: 1 }}>{s.description}</div>
+                      <div className="t-small t-wrap" style={{ flex: 1 }}>
+                        {s.description}
+                      </div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 12 }}>
                         {(s.tags ?? []).slice(0, 3).map((tag) => (
-                          <span key={tag} className="tag">{tag}</span>
+                          <span key={tag} className="tag">
+                            {tag}
+                          </span>
                         ))}
                       </div>
+                      <AgentStats agent={s} />
+                      <span className="market-link">{t("market.view")} →</span>
                     </div>
                   </Link>
                 ))}
@@ -232,41 +224,37 @@ export default function HomePage() {
   )
 }
 
-function FeaturedCard({
-  skill,
-  t,
-  tl,
-}: {
-  skill: { id: string; name: string; description: string; examples?: string[] }
-  t: (k: Key) => string
-  tl: (k: Key) => string[]
-}) {
+function FeaturedCard({ skill, t, tl }: { skill: Listing; t: (k: Key) => string; tl: (k: Key) => string[] }) {
   return (
     <section className="card featured-agent">
-      <Link href="/pm" className="planner-link">
+      <Link href={agentUrl(skill.id)} className="planner-link">
         <div>
-          <span className="planner-label"><OrbitIcon name="spark" /> {t("home.startHere")}</span>
+          <span className="planner-label">
+            <OrbitIcon name="spark" /> {t("home.startHere")}
+          </span>
           <h3 className="t-h2">{skill.name}</h3>
           <p className="t-small t-wrap">{skill.description}</p>
         </div>
         <div className="planner-action">
-          <span className="price">
-            {DEMO_PRICE_USDC} <small>USDC · {t("contract.priceNote")}</small>
-          </span>
-          <span className="btn-primary btn-sm">{t("home.cta")} →</span>
+          <AgentStats agent={skill} />
+          <span className="btn-primary btn-sm">{t("market.view")} →</span>
         </div>
       </Link>
       <details>
         <summary>{t("home.details")}</summary>
         <div className="planner-details">
           <ul>
-            {tl("home.featureList").map((d) => <li key={d}>{d}</li>)}
+            {tl("home.featureList").map((d) => (
+              <li key={d}>{d}</li>
+            ))}
           </ul>
           {skill.examples && skill.examples.length > 0 && (
             <div>
               <div className="field-label">{t("home.examples")}</div>
               {skill.examples.slice(0, 2).map((e) => (
-                <p key={e} className="t-wrap">“{e}”</p>
+                <p key={e} className="t-wrap">
+                  “{e}”
+                </p>
               ))}
             </div>
           )}
