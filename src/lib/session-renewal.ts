@@ -122,6 +122,7 @@ export async function renewSession(cookies: AstroCookies): Promise<Renewal> {
   } catch {
     return current ?? { status: "unavailable" }
   }
+  if (!response.ok) await response.body?.cancel().catch(() => undefined)
   if (response.status === 409) return current ?? { status: "busy" }
   if (response.status === 401 || response.status === 403) {
     // Signed out elsewhere, past its age, or copied and revoked: the session is over.
@@ -134,7 +135,11 @@ export async function renewSession(cookies: AstroCookies): Promise<Renewal> {
   const next = typeof body?.token === "string" ? body.token : ""
   const nextRefresh = typeof body?.refresh_token === "string" ? body.refresh_token : ""
   const stored = next && nextRefresh ? storeSession(cookies, next, nextRefresh) : null
-  if (!stored?.ok) return current ?? { status: "unavailable" }
+  if (!stored?.ok) {
+    // The API already spent the old refresh token: sending it again would look like a copy and end the session.
+    cookies.set(REFRESH_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: isProduction(), path: "/", maxAge: 0 })
+    return current ?? { status: "signed-out" }
+  }
   return { status: "renewed", token: next, session: stored.session }
 }
 
@@ -144,7 +149,7 @@ export async function revokeSession(cookies: AstroCookies): Promise<void> {
   const token = cookies.get(SESSION_COOKIE)?.value
   if (!refreshToken && !token) return
   try {
-    await fetch(`${apiInternalUrl()}/api/auth/logout`, {
+    const response = await fetch(`${apiInternalUrl()}/api/auth/logout`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -154,6 +159,7 @@ export async function revokeSession(cookies: AstroCookies): Promise<void> {
       cache: "no-store",
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     })
+    await response.body?.cancel().catch(() => undefined)
   } catch {
     // Signing out here still clears the cookies; the refresh token then dies with its age.
   }
