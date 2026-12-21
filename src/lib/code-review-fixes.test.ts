@@ -39,8 +39,8 @@ describe("report fixes", () => {
     const states = findingFixStates(fixes)
     expect(states.get("f3")).toEqual({ kind: "fixing", choice: null })
     expect(states.get("f1")).toMatchObject({ kind: "fixed", pull: { number: 31 } })
-    expect(states.get("f2")).toEqual({ kind: "outcome", status: "human", note: "Pick a policy.", options: [], change: null })
-    expect(states.get("f5")).toEqual({ kind: "outcome", status: "failed", note: "Did not apply.", options: [], change: null })
+    expect(states.get("f2")).toEqual({ kind: "outcome", fixId: "x2", status: "human", note: "Pick a policy.", options: [], change: null })
+    expect(states.get("f5")).toEqual({ kind: "outcome", fixId: "x2", status: "failed", note: "Did not apply.", options: [], change: null })
     expect(states.get("f6")).toEqual({ kind: "error", error: "GitHub refused access" })
     expect(states.has("f7")).toBe(false)
     expect(outcomeCounts(fixes[1]!)).toEqual({ fixed: 1, human: 1, "not-a-problem": 0, failed: 1 })
@@ -81,7 +81,14 @@ describe("report fixes", () => {
       }),
     ]
     const states = findingFixStates(fixes)
-    expect(states.get("f1")).toEqual({ kind: "outcome", status: "human", note: "A person decides.", options: [options[0], options[1], options[3]], change })
+    expect(states.get("f1")).toEqual({
+      kind: "outcome",
+      fixId: "x1",
+      status: "human",
+      note: "A person decides.",
+      options: [options[0], options[1], options[3]],
+      change,
+    })
     expect(states.get("f2")).toMatchObject({ options: [], change: null })
     expect(states.get("f3")).toMatchObject({ options: [], change: null })
 

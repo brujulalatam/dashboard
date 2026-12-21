@@ -253,23 +253,28 @@ describe("POST /code-review/[owner]/[repo]/reports/[id]/fixes", () => {
 
   test("sends the option or the prepared change a person picked for a finding", async () => {
     const api = useFixesApi({ status: 202, body: { fix: { id: "x3" } } })
-    const option = await call(Fixes, post({ findingId: "f1", option: "2" }), params)
+    const option = await call(Fixes, post({ findingId: "f1", option: "2", fromFix: "20261221164506624-55d6f4" }), params)
     expect(option.headers.get("location")).toBe(`${report}?notice=fix-started#finding-f1`)
-    await call(Fixes, post({ findingId: "f1", apply: "1" }), params)
+    await call(Fixes, post({ findingId: "f1", apply: "1", fromFix: "20261221164506624-55d6f4" }), params)
     expect(api.calls.map((item) => item.body)).toEqual([
-      { findingId: "f1", option: 2 },
-      { findingId: "f1", apply: true },
+      { findingId: "f1", option: 2, fromFix: "20261221164506624-55d6f4" },
+      { findingId: "f1", apply: true, fromFix: "20261221164506624-55d6f4" },
     ])
   })
 
-  test("a pick without a finding, out of range or of both kinds never reaches the API", async () => {
+  test("a pick without a finding or its fix, out of range or of both kinds never reaches the API", async () => {
     const api = useApi({})
     const forms: Array<Record<string, string>> = [
-      { option: "1" },
-      { findingId: "f1", option: "4" },
-      { findingId: "f1", option: "1.5" },
-      { findingId: "f1", apply: "yes" },
-      { findingId: "f1", option: "1", apply: "1" },
+      { option: "1", fromFix: "x1" },
+      { findingId: "f1", option: "4", fromFix: "x1" },
+      { findingId: "f1", option: "1.5", fromFix: "x1" },
+      { findingId: "f1", apply: "yes", fromFix: "x1" },
+      { findingId: "f1", option: "1", apply: "1", fromFix: "x1" },
+      // The fix whose outcome the page showed is required, and must look like an id.
+      { findingId: "f1", option: "1" },
+      { findingId: "f1", apply: "1" },
+      { findingId: "f1", option: "1", fromFix: "../x y" },
+      { findingId: "f1", apply: "1", fromFix: "x".repeat(101) },
     ]
     for (const form of forms) {
       expect((await call(Fixes, post(form), params)).headers.get("location")).toBe(`${report}?notice=fix-unavailable`)
@@ -279,7 +284,7 @@ describe("POST /code-review/[owner]/[repo]/reports/[id]/fixes", () => {
 
   test("an option or a change no longer offered comes back with its notice", async () => {
     useFixesApi({ status: 409, body: { error: "choice-unavailable" } })
-    expect((await call(Fixes, post({ findingId: "f1", apply: "1" }), params)).headers.get("location")).toBe(`${report}?notice=fix-unavailable`)
+    expect((await call(Fixes, post({ findingId: "f1", apply: "1", fromFix: "x1" }), params)).headers.get("location")).toBe(`${report}?notice=fix-unavailable`)
   })
 
   test("without a finding it sends every open one", async () => {

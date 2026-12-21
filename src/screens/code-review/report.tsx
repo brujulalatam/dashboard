@@ -104,8 +104,11 @@ function FixNote({ note }: { note: string }) {
   )
 }
 
-/** Where a pick for one finding is posted: the fixes route, with the finding and what was picked. */
-type PickForm = { action: string; csrf: string; findingId: string }
+/**
+ * Where a pick for one finding is posted: the fixes route, with the finding, the fix whose outcome
+ * the page shows (`fromFix`) and what was picked.
+ */
+type PickForm = { action: string; csrf: string; findingId: string; fromFix: string }
 
 /**
  * Up to three ways to resolve a finding left to a person. With write access each one is a control:
@@ -129,6 +132,7 @@ function FixOptions({ options, form }: { options: FixOption[]; form: PickForm | 
               <form method="post" action={form.action}>
                 <input type="hidden" name="_csrf" value={form.csrf} />
                 <input type="hidden" name="findingId" value={form.findingId} />
+                <input type="hidden" name="fromFix" value={form.fromFix} />
                 <input type="hidden" name="option" value={index + 1} />
                 <button className="cr-option" type="submit" aria-label={t("cr.fix.options.pick", { number: index + 1 })}>
                   <span className="box" aria-hidden="true" />
@@ -175,6 +179,7 @@ function PreparedChangeBlock({ change, form }: { change: PreparedChange; form: P
           <form method="post" action={form.action}>
             <input type="hidden" name="_csrf" value={form.csrf} />
             <input type="hidden" name="findingId" value={form.findingId} />
+            <input type="hidden" name="fromFix" value={form.fromFix} />
             <input type="hidden" name="apply" value="1" />
             <button className="btn-primary btn-sm btn-inline" type="submit">
               {t("cr.fix.change.apply")}
@@ -507,7 +512,8 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
                     const pullUrl = pull ? githubLink(pull.url) : null
                     const note = fixState?.kind === "fixed" || fixState?.kind === "outcome" ? fixState.note : ""
                     const sendable = canFix && !covered.has(finding.id)
-                    const pickForm = sendable && csrf ? { action: fixAction, csrf, findingId: finding.id } : null
+                    const pickForm =
+                      sendable && csrf && fixState?.kind === "outcome" ? { action: fixAction, csrf, findingId: finding.id, fromFix: fixState.fixId } : null
                     const options = fixState?.kind === "outcome" ? fixState.options : []
                     const change = fixState?.kind === "outcome" ? fixState.change : null
                     const category = categoryKey(finding.category)

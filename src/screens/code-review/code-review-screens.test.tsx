@@ -238,7 +238,8 @@ describe("report", () => {
     const second = await screen.findByRole("button", { name: es["cr.fix.options.pick"].replace("{number}", "2") })
     const form = second.closest("form")!
     expect(form.getAttribute("action")).toMatch(/\/reports\/r1\/fixes$/)
-    expect(Object.fromEntries(new FormData(form))).toEqual({ _csrf: "csrf-value", findingId: "f1", option: "2" })
+    const fromFix = fixes[0]!.id
+    expect(Object.fromEntries(new FormData(form))).toEqual({ _csrf: "csrf-value", findingId: "f1", fromFix, option: "2" })
     expect(container.querySelector(".cr-fix-options")?.innerHTML).toContain("<code>digest</code>")
     expect(container.innerHTML).not.toContain("<b>bold</b>")
 
@@ -246,7 +247,7 @@ describe("report", () => {
     expect(container.querySelector(".cr-change pre code")?.textContent).toBe(`${diff}\n`)
     expect(container.innerHTML).toContain("FROM node:22 &lt;x&gt;")
     const apply = screen.getByRole("button", { name: es["cr.fix.change.apply"] })
-    expect(Object.fromEntries(new FormData(apply.closest("form")!))).toEqual({ _csrf: "csrf-value", findingId: "f1", apply: "1" })
+    expect(Object.fromEntries(new FormData(apply.closest("form")!))).toEqual({ _csrf: "csrf-value", findingId: "f1", fromFix, apply: "1" })
     await act(async () => fireEvent.click(screen.getByRole("button", { name: es["cr.fix.copyDiff"] })))
     expect(writeText).toHaveBeenCalledWith(`${diff}\n`)
   })

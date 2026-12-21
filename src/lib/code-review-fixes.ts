@@ -15,8 +15,11 @@ export type FindingFixState =
   | { kind: "fixing"; choice: ChoiceSummary | null }
   /** `pull` is null while the fix that fixed it is still running: its pull request opens at the end. */
   | { kind: "fixed"; pull: { number: number; url: string } | null; note: string }
-  /** `options` and `change` only for a finding left to a person (`human`); empty and null otherwise. */
-  | { kind: "outcome"; status: FixOutcomeStatus; note: string; options: FixOption[]; change: PreparedChange | null }
+  /**
+   * `options` and `change` only for a finding left to a person (`human`); empty and null otherwise.
+   * `fixId` is the fix the outcome came from: a pick names it, so the API acts on what the page showed.
+   */
+  | { kind: "outcome"; fixId: string; status: FixOutcomeStatus; note: string; options: FixOption[]; change: PreparedChange | null }
   | { kind: "error"; error: string | null }
 
 export const isActiveFix = (fix: ReportFix): boolean => fix.status === "queued" || fix.status === "running"
@@ -57,11 +60,11 @@ function choiceSummary(fix: ReportFix): ChoiceSummary | null {
 }
 
 /** An outcome as the page shows it: a person's options and prepared change only when it was left to them. */
-function outcomeState(outcome: FixOutcome): FindingFixState {
+function outcomeState(fix: ReportFix, outcome: FixOutcome): FindingFixState {
   const human = outcome.status === "human"
   const options = human ? (outcome.options ?? []).filter((option) => option.title.trim() !== "").slice(0, 3) : []
   const change = human && outcome.change && outcome.change.diff.trim() !== "" && outcome.change.edits.length > 0 ? outcome.change : null
-  return { kind: "outcome", status: outcome.status, note: outcome.note, options, change }
+  return { kind: "outcome", fixId: fix.id, status: outcome.status, note: outcome.note, options, change }
 }
 
 /**
@@ -88,7 +91,7 @@ export function findingFixStates(fixes: readonly ReportFix[]): Map<string, Findi
       const outcome = fix.outcomes.find((item) => item.findingId === id)
       if (!outcome) states.set(id, { kind: "fixing", choice: choiceSummary(fix) })
       else if (outcome.status === "fixed") states.set(id, { kind: "fixed", pull: null, note: outcome.note })
-      else states.set(id, outcomeState(outcome))
+      else states.set(id, outcomeState(fix, outcome))
     }
   }
   for (const fix of fixes) {
@@ -107,7 +110,7 @@ export function findingFixStates(fixes: readonly ReportFix[]): Map<string, Findi
         continue
       }
       const outcome = fix.outcomes.find((item) => item.findingId === id)
-      if (outcome) states.set(id, outcomeState(outcome))
+      if (outcome) states.set(id, outcomeState(fix, outcome))
     }
   }
   return states

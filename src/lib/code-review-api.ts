@@ -170,5 +170,8 @@ export function createCodeReviewApi(options: CodeReviewApiOptions) {
 
 export type CodeReviewApi = ReturnType<typeof createCodeReviewApi>
 
-/** What a person picked for a finding left to them: one of its options, or its prepared change. */
-export type FixPick = { option: 1 | 2 | 3 } | { apply: true }
+/**
+ * What a person picked for a finding left to them: one of its options, or its prepared change, and
+ * the fix whose outcome offered it (the API refuses the pick once a newer outcome replaced it).
+ */
+export type FixPick = { option: 1 | 2 | 3; fromFix: string } | { apply: true; fromFix: string }
