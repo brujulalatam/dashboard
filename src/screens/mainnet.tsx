@@ -144,6 +144,7 @@ export default function MainnetPage() {
     try {
       const { connectWallet } = await import("@/lib/mainnet/wallet")
       const connected = await connectWallet(choice)
+      if (editing && connected.address !== wallet?.address) cancelEdit()
       setWallet(connected)
       setNotices({})
       void refreshBalance(connected.address)
@@ -249,6 +250,7 @@ export default function MainnetPage() {
   }
 
   function startEdit(target: Agent) {
+    if (!wallet || wallet.address !== target.owner) return say("agent", "error", t("mainnet.notOwner"))
     setEditing(target.handle)
     setForm({
       handle: target.handle,
@@ -270,6 +272,7 @@ export default function MainnetPage() {
   }
 
   function toggleAgent(target: Agent) {
+    if (!wallet || wallet.address !== target.owner) return say("agent", "error", t("mainnet.notOwner"))
     void run(
       "agent",
       "registry",
@@ -614,61 +617,59 @@ export default function MainnetPage() {
                   </button>
                 </div>
               </div>
-              {wallet?.address === agent.owner ? (
-                <>
-                  <div className="contract-line">
-                    <span />
-                    <span className="flex flex-wrap gap-2 justify-end">
-                      <button
-                        type="button"
-                        className="btn-ghost btn-sm btn-inline"
-                        disabled={!!busy}
-                        onClick={() => startEdit(agent)}
-                      >
-                        {t("mainnet.edit")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-ghost btn-sm btn-inline"
-                        disabled={!!busy}
-                        onClick={() => toggleAgent(agent)}
-                      >
-                        {t(agent.active ? "mainnet.pause" : "mainnet.resume")}
-                      </button>
-                      {offer && (
-                        <button
-                          type="button"
-                          className="btn-ghost btn-sm btn-inline"
-                          disabled={!!busy}
-                          onClick={() => offerAgent(agent, agent.owner)}
-                        >
-                          {t("mainnet.withdraw")}
-                        </button>
-                      )}
-                    </span>
-                  </div>
-                  <form
-                    className="contract-line"
-                    onSubmit={(event) => {
-                      event.preventDefault()
-                      offerAgent(agent, newOwner.trim())
-                    }}
+              <div className="contract-line flex-wrap">
+                <span />
+                <span className="flex flex-wrap gap-2 justify-end">
+                  <button
+                    type="button"
+                    className="btn-ghost btn-sm btn-inline"
+                    disabled={!!busy || wallet?.address !== agent.owner}
+                    onClick={() => startEdit(agent)}
                   >
-                    <span>{t("mainnet.transfer")}</span>
-                    <span className="flex flex-wrap gap-2 justify-end">
-                      <input
-                        className="input font-mono max-w-xs"
-                        aria-label={t("mainnet.newOwner")}
-                        placeholder={t("mainnet.newOwner")}
-                        value={newOwner}
-                        onChange={(e) => setNewOwner(e.target.value)}
-                      />
-                      <button type="submit" className="btn-primary btn-sm btn-inline" disabled={!!busy}>
-                        {t("mainnet.propose")}
-                      </button>
-                    </span>
-                  </form>
-                </>
+                    {t("mainnet.edit")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost btn-sm btn-inline"
+                    disabled={!!busy || wallet?.address !== agent.owner}
+                    onClick={() => toggleAgent(agent)}
+                  >
+                    {t(agent.active ? "mainnet.pause" : "mainnet.resume")}
+                  </button>
+                  {offer && wallet?.address === agent.owner && (
+                    <button
+                      type="button"
+                      className="btn-ghost btn-sm btn-inline"
+                      disabled={!!busy}
+                      onClick={() => offerAgent(agent, agent.owner)}
+                    >
+                      {t("mainnet.withdraw")}
+                    </button>
+                  )}
+                </span>
+              </div>
+              {wallet?.address === agent.owner ? (
+                <form
+                  className="contract-line"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    offerAgent(agent, newOwner.trim())
+                  }}
+                >
+                  <span>{t("mainnet.transfer")}</span>
+                  <span className="flex flex-wrap gap-2 justify-end">
+                    <input
+                      className="input font-mono max-w-xs"
+                      aria-label={t("mainnet.newOwner")}
+                      placeholder={t("mainnet.newOwner")}
+                      value={newOwner}
+                      onChange={(e) => setNewOwner(e.target.value)}
+                    />
+                    <button type="submit" className="btn-primary btn-sm btn-inline" disabled={!!busy}>
+                      {t("mainnet.propose")}
+                    </button>
+                  </span>
+                </form>
               ) : wallet && wallet.address === offer ? (
                 <div className="contract-line">
                   <span>{t("mainnet.offeredToYou")}</span>

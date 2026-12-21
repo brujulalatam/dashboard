@@ -1205,7 +1205,7 @@ export const es = {
   "mainnet.recordUnavailable": "Transacción confirmada. Usá Buscar para volver a cargar la ficha.",
   "mainnet.pause": "Pausar y firmar",
   "mainnet.resume": "Reactivar y firmar",
-  "mainnet.notOwner": "Solo su dueño puede pausarlo o reactivarlo.",
+  "mainnet.notOwner": "Solo su dueño puede editarlo, pausarlo o reactivarlo.",
   "mainnet.noAgent": "No hay un agente con ese identificador.",
   "mainnet.hire": "Contratar",
   "mainnet.hireIntro":

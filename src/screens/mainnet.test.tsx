@@ -40,9 +40,14 @@ beforeEach(async () => {
   fireEvent.click(button("Look up"))
   expect(await screen.findByRole("button", { name: "Renew storage" })).toBeDisabled()
   expect(button("Verify on-chain")).toBeDisabled()
+  expect(button("Register and sign")).toBeDisabled()
+  expect(button("Edit")).toBeDisabled()
+  expect(button("Pause and sign")).toBeDisabled()
   expect(invokeContract).not.toHaveBeenCalled()
   fireEvent.click(button("Connect wallet"))
   await screen.findByText(/Connected with Cosmos Pay/i)
+  expect(button("Edit")).toBeEnabled()
+  expect(button("Pause and sign")).toBeEnabled()
 })
 
 it("uses the same account for two separate transactions and renders the signed return value", async () => {
@@ -99,4 +104,17 @@ it("keeps the submitted hash on polling failure and prevents another click while
   fail(new Error("timeout"))
   await screen.findByRole("alert")
   expect(screen.getByRole("link", { name: /View the transaction/ })).toHaveAttribute("href", txUrl(hash))
+})
+
+it("keeps owner actions disabled when the connected account looks up another owner's record", async () => {
+  vi.mocked(readContract).mockImplementation(async (_, method) =>
+    method === "proposed_owner" ? null : { ...record, handle: "other", owner: "other-owner" },
+  )
+  fireEvent.change(screen.getByPlaceholderText("Handle"), { target: { value: "other" } })
+  fireEvent.click(button("Look up"))
+  expect(await screen.findByText(/Only its owner can edit/)).toBeVisible()
+  expect(button("Edit")).toBeDisabled()
+  expect(button("Pause and sign")).toBeDisabled()
+  expect(button("Verify on-chain")).toBeEnabled()
+  expect(invokeContract).not.toHaveBeenCalled()
 })

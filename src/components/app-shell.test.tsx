@@ -12,7 +12,7 @@ import { es } from "@/lib/i18n/es";
 
 vi.mock("@/lib/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
-  usePathname: () => "/agentes",
+  usePathname: vi.fn(() => "/agentes"),
 }));
 
 vi.mock("@/lib/account", () => ({
@@ -28,6 +28,7 @@ vi.mock("@/components/escrow-bar", () => ({
   EscrowBar: () => null,
 }));
 
+import { usePathname } from "@/lib/navigation";
 import { AppShell } from "@/components/app-shell";
 import { getProfile } from "@/lib/account";
 import { prepareWallet } from "@/lib/marketplace";
@@ -35,6 +36,16 @@ import { prepareWallet } from "@/lib/marketplace";
 beforeEach(() => vi.clearAllMocks());
 
 describe("AppShell", () => {
+  test.each([null, "GACCOUNT"])("isolates the Mainnet registry from the marketplace session (%s)", address => {
+    vi.mocked(usePathname).mockReturnValueOnce("/mainnet");
+    const { container } = render(<AppShell address={address}><p>registry</p></AppShell>);
+    expect(container.querySelector(".status-pill")).toHaveTextContent("Mainnet");
+    expect(container.querySelector(".side-wallet")).toHaveTextContent("Mainnet");
+    expect(container).not.toHaveTextContent("Testnet");
+    expect(prepareWallet).not.toHaveBeenCalled();
+    expect(getProfile).not.toHaveBeenCalled();
+  });
+
   test("a visitor gets a connect link back to the same page, and no account calls", () => {
     render(<AppShell address={null}><p>catalogue</p></AppShell>);
 
