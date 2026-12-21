@@ -2,7 +2,7 @@
 
 /** Where each finding stands with its fixes, and what "fix all" would take. */
 
-import { coveredFindings, findingFixStates, isBlockNote, noteDiff, outcomeCounts } from "@/lib/code-review-fixes"
+import { coveredFindings, findingFixStates, isBlockNote, noteDiff, outcomeCounts, preparedDiff } from "@/lib/code-review-fixes"
 import { reportFix } from "@/test/code-review-fixtures"
 
 describe("report fixes", () => {
@@ -37,10 +37,10 @@ describe("report fixes", () => {
     expect([...coveredFindings(fixes)].sort()).toEqual(["f1", "f3", "f4"])
 
     const states = findingFixStates(fixes)
-    expect(states.get("f3")).toEqual({ kind: "fixing" })
+    expect(states.get("f3")).toEqual({ kind: "fixing", choice: null })
     expect(states.get("f1")).toMatchObject({ kind: "fixed", pull: { number: 31 } })
-    expect(states.get("f2")).toEqual({ kind: "outcome", status: "human", note: "Pick a policy." })
-    expect(states.get("f5")).toEqual({ kind: "outcome", status: "failed", note: "Did not apply." })
+    expect(states.get("f2")).toEqual({ kind: "outcome", fixId: "x2", status: "human", note: "Pick a policy.", options: [], change: null })
+    expect(states.get("f5")).toEqual({ kind: "outcome", fixId: "x2", status: "failed", note: "Did not apply.", options: [], change: null })
     expect(states.get("f6")).toEqual({ kind: "error", error: "GitHub refused access" })
     expect(states.has("f7")).toBe(false)
     expect(outcomeCounts(fixes[1]!)).toEqual({ fixed: 1, human: 1, "not-a-problem": 0, failed: 1 })
@@ -55,6 +55,70 @@ describe("report fixes", () => {
     expect(coveredFindings(fixes).has("f1")).toBe(true)
 
     const retried = [reportFix({ id: "x2", status: "queued", pull: null, outcomes: [] }), reportFix({ id: "x1", outcomes: [{ findingId: "f1", status: "failed", note: "" }], pull: null })]
-    expect(findingFixStates(retried).get("f1")).toEqual({ kind: "fixing" })
+    expect(findingFixStates(retried).get("f1")).toEqual({ kind: "fixing", choice: null })
+  })
+
+  test("a finding left to a person carries its options and its prepared change", () => {
+    const options = [
+      { title: "Pin by digest", detail: "Exact, but needs updates by hand." },
+      { title: "Pin by tag", detail: "" },
+      { title: " ", detail: "A blank title is dropped." },
+      { title: "Fourth", detail: "Only three are offered." },
+      { title: "Fifth", detail: "" },
+    ]
+    const change = { diff: "--- a/Dockerfile\n+++ b/Dockerfile\n@@ -1 +1 @@\n-FROM node:22\n+FROM node:22@sha256:abc", edits: [{ path: "Dockerfile", find: "FROM node:22", replace: "FROM node:22@sha256:abc" }] }
+    const fixes = [
+      reportFix({
+        id: "x1",
+        findingIds: ["f1", "f2", "f3"],
+        pull: null,
+        outcomes: [
+          { findingId: "f1", status: "human", note: "A person decides.", options, change },
+          // Options and changes only count for a finding left to a person.
+          { findingId: "f2", status: "failed", note: "", options, change },
+          { findingId: "f3", status: "human", note: "", change: { diff: "", edits: [] } },
+        ],
+      }),
+    ]
+    const states = findingFixStates(fixes)
+    expect(states.get("f1")).toEqual({
+      kind: "outcome",
+      fixId: "x1",
+      status: "human",
+      note: "A person decides.",
+      options: [
+        { ...options[0], number: 1 },
+        { ...options[1], number: 2 },
+        { ...options[3], number: 4 },
+      ],
+      change,
+    })
+    expect(states.get("f2")).toMatchObject({ options: [], change: null })
+    expect(states.get("f3")).toMatchObject({ options: [], change: null })
+
+    expect(preparedDiff(change)).toBe(`${change.diff}\n`)
+    expect(preparedDiff({ ...change, diff: `${change.diff}\n+ENV TOKEN=ghp_${"A1b2C3d4E5".repeat(4)}` })).toBeNull()
+  })
+
+  test("a running fix of a picked option or change says what it applies", () => {
+    const option = reportFix({
+      id: "x2",
+      findingIds: ["f1"],
+      status: "running",
+      pull: null,
+      outcomes: [],
+      choice: { kind: "option", number: 2, title: "Pin by tag", detail: "Simpler." },
+    })
+    const apply = reportFix({
+      id: "x3",
+      findingIds: ["f2"],
+      status: "queued",
+      pull: null,
+      outcomes: [],
+      choice: { kind: "apply", fromFix: "x1", diff: "-a\n+b\n", edits: [{ path: "Dockerfile", find: "a", replace: "b" }] },
+    })
+    const states = findingFixStates([apply, option])
+    expect(states.get("f1")).toEqual({ kind: "fixing", choice: { kind: "option", number: 2, title: "Pin by tag" } })
+    expect(states.get("f2")).toEqual({ kind: "fixing", choice: { kind: "apply" } })
   })
 })

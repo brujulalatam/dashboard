@@ -188,12 +188,46 @@ export type FixStatus = "queued" | "running" | "done" | "failed"
 /** What a fix did with one finding. */
 export type FixOutcomeStatus = "fixed" | "human" | "not-a-problem" | "failed"
 
+/** One way a person can resolve a finding Lyzard left to them: picking it asks Lyzard to fix it that way. */
+export interface FixOption {
+  /** Inline Markdown (model text). */
+  title: string
+  /** Inline Markdown (model text): what it changes and its trade-off. */
+  detail: string
+}
+
+/** One search-and-replace edit of a prepared change. */
+export interface FixEdit {
+  path: string
+  find: string
+  replace: string
+}
+
+/**
+ * A change to files CI or the build runs on their own that Lyzard wrote but did not commit: a person
+ * reads the diff and applies it, or asks Lyzard to commit exactly these edits.
+ */
+export interface PreparedChange {
+  /** Unified diff of the edits, up to 20000 characters; the bot checked it quotes no credential. */
+  diff: string
+  edits: FixEdit[]
+}
+
 export interface FixOutcome {
   findingId: string
   status: FixOutcomeStatus
   /** Model text (or Lyzard's own reason): render as escaped Markdown. */
   note: string
+  /** Up to three ways to resolve a finding left to a person (`human` only). */
+  options?: FixOption[]
+  /** A change to CI or build files waiting for a person to approve it (`human` only). */
+  change?: PreparedChange
 }
+
+/** What a person picked for a fix of one finding: one of its options, or applying its prepared change. */
+export type FixChoice =
+  | { kind: "option"; number: 1 | 2 | 3; title: string; detail: string }
+  | { kind: "apply"; fromFix: string; diff: string; edits: FixEdit[] }
 
 /**
  * A request to fix findings of a finished report: Lyzard changes the code
@@ -217,6 +251,8 @@ export interface ReportFix {
   pull: { number: number; url: string; branch: string } | null
   outcomes: FixOutcome[]
   usage: Usage | null
+  /** What a person picked, when the fix applies an option or a prepared change (absent from older fixes). */
+  choice?: FixChoice | null
 }
 
 export interface ReportResponse {

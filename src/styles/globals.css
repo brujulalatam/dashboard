@@ -1150,6 +1150,32 @@ body.has-escrow-bar .app-content { padding-bottom: 200px; }
 .cr-finding .cr-fix-note { margin-top: 10px; }
 .cr-finding .cr-fix-note .cr-md { font-size: 13px; max-width: none; color: var(--muted); }
 .cr-finding .cr-fix-note .cr-md pre { max-height: 360px; overflow: auto; }
+/* The ways to resolve a finding left to a person: rows that read like checkboxes. */
+.cr-finding .cr-fix-options { margin-top: 12px; }
+.cr-finding .cr-fix-options .head,
+.cr-finding .cr-change .head { margin: 0 0 6px; font-family: var(--mono); font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
+.cr-finding .cr-fix-options ol { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.cr-finding .cr-fix-options li { border-bottom: 1px solid var(--border); }
+.cr-finding .cr-fix-options form { margin: 0; }
+.cr-option { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 2px; background: none; border: 0; text-align: left; font: inherit; color: var(--text); }
+button.cr-option { cursor: pointer; }
+button.cr-option:hover .box,
+button.cr-option:focus-visible .box { border-color: var(--text); }
+button.cr-option:focus-visible { outline: 1px solid var(--border2); outline-offset: 2px; }
+.cr-option .box { flex: none; width: 14px; height: 14px; margin-top: 3px; border: 1px solid var(--border2); transition: border-color 120ms ease; }
+.cr-option .number { flex: none; width: 14px; margin-top: 1px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.cr-option .text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; line-height: 1.55; }
+.cr-option .title { font-weight: 500; overflow-wrap: anywhere; }
+.cr-option .detail { color: var(--muted); overflow-wrap: anywhere; }
+.cr-option code { font-family: var(--mono); font-size: 12px; background: var(--surface2); padding: 1px 4px; }
+.cr-finding .cr-fix-options .hint,
+.cr-finding .cr-change .hint { margin: 8px 0 0; font-size: 12px; line-height: 1.55; color: var(--muted); max-width: 72ch; }
+/* A prepared change: its diff, and the buttons that copy it or commit it. */
+.cr-finding .cr-change { margin-top: 14px; }
+.cr-finding .cr-change .hint { margin: 0 0 10px; }
+.cr-finding .cr-change .cr-md pre { margin-bottom: 10px; }
+.cr-finding .cr-change .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cr-finding .cr-change .actions form { margin: 0; }
 .cr-fix-all { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 0 0 6px; }
 .cr-fix-all p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); max-width: 60ch; }
 .cr-fix-all form { margin: 0; flex: none; }

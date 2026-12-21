@@ -153,17 +153,25 @@ export function createCodeReviewApi(options: CodeReviewApiOptions) {
 
     /**
      * Send one finding of a finished report to be fixed, or, without
-     * `findingId`, every finding not fixed or being fixed yet. A finding
-     * already being fixed returns that fix. Refusals: 409 `nothing-to-fix`,
-     * 409 `report-not-done`, 404 `unknown-finding`, 403 `no-write`.
+     * `findingId`, every finding not fixed or being fixed yet. With `pick`,
+     * the finding is fixed with one of the options Lyzard offered for it, or
+     * its prepared change is committed as it is. A finding already being fixed
+     * returns that fix. Refusals: 409 `nothing-to-fix`, 409 `report-not-done`,
+     * 409 `choice-unavailable`, 404 `unknown-finding`, 403 `no-write`.
      */
-    requestFix: (owner: string, repo: string, reportId: string, findingId?: string) =>
+    requestFix: (owner: string, repo: string, reportId: string, findingId?: string, pick?: FixPick) =>
       request<{ fix: ReportFix }>(
         "POST",
         `/repos/${segment(owner)}/${segment(repo)}/reports/${segment(reportId)}/fixes`,
-        findingId ? { findingId } : {},
+        findingId ? { findingId, ...(pick ?? {}) } : {},
       ),
   }
 }
 
 export type CodeReviewApi = ReturnType<typeof createCodeReviewApi>
+
+/**
+ * What a person picked for a finding left to them: one of its options, or its prepared change, and
+ * the fix whose outcome offered it (the API refuses the pick once a newer outcome replaced it).
+ */
+export type FixPick = { option: 1 | 2 | 3; fromFix: string } | { apply: true; fromFix: string }
