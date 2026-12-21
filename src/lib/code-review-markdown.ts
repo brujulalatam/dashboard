@@ -43,10 +43,15 @@ function inline(text: string): string {
     .join("")
 }
 
-/** Block Markdown to HTML. The result is safe to set as inner HTML. */
-export function markdown(source: string): string {
+type Block =
+  | { kind: "code"; info: string; code: string }
+  | { kind: "list"; ordered: boolean; items: string[] }
+  | { kind: "paragraph"; text: string }
+
+/** The blocks of a Markdown text, after redaction: what `markdown` renders and `codeBlocks` returns. */
+function parseBlocks(source: string): Block[] {
   const lines = redactSecrets(source).replace(/\r\n/g, "\n").split("\n")
-  const blocks: string[] = []
+  const blocks: Block[] = []
   const bullet = /^\s*[-*]\s+/
   const numbered = /^\s*\d+[.)]\s+/
   const fence = (line: string) => line.trimStart().startsWith("```")
@@ -58,19 +63,19 @@ export function markdown(source: string): string {
       continue
     }
     if (fence(line)) {
+      const info = line.trimStart().replace(/^`+/, "").trim()
       const code: string[] = []
       index += 1
       while (index < lines.length && !fence(lines[index])) code.push(lines[index++])
       index += 1
-      blocks.push(`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`)
+      blocks.push({ kind: "code", info, code: code.join("\n") })
       continue
     }
     const list = bullet.test(line) ? bullet : numbered.test(line) ? numbered : null
     if (list) {
       const items: string[] = []
-      while (index < lines.length && list.test(lines[index])) items.push(`<li>${inline(lines[index++].replace(list, ""))}</li>`)
-      const tag = list === bullet ? "ul" : "ol"
-      blocks.push(`<${tag}>${items.join("")}</${tag}>`)
+      while (index < lines.length && list.test(lines[index])) items.push(lines[index++].replace(list, ""))
+      blocks.push({ kind: "list", ordered: list === numbered, items })
       continue
     }
     const paragraph: string[] = []
@@ -83,9 +88,28 @@ export function markdown(source: string): string {
     ) {
       paragraph.push(lines[index++].trim())
     }
-    blocks.push(`<p>${inline(paragraph.join(" "))}</p>`)
+    blocks.push({ kind: "paragraph", text: paragraph.join(" ") })
   }
-  return blocks.join("\n")
+  return blocks
+}
+
+/** Block Markdown to HTML. The result is safe to set as inner HTML. */
+export function markdown(source: string): string {
+  return parseBlocks(source)
+    .map((block) => {
+      if (block.kind === "code") return `<pre><code>${escapeHtml(block.code)}</code></pre>`
+      if (block.kind === "list") {
+        const tag = block.ordered ? "ol" : "ul"
+        return `<${tag}>${block.items.map((item) => `<li>${inline(item)}</li>`).join("")}</${tag}>`
+      }
+      return `<p>${inline(block.text)}</p>`
+    })
+    .join("\n")
+}
+
+/** The fenced code blocks `markdown` shows, exactly as shown (redacted), with their info string. */
+export function codeBlocks(source: string): Array<{ info: string; code: string }> {
+  return parseBlocks(source).flatMap((block) => (block.kind === "code" ? [{ info: block.info, code: block.code }] : []))
 }
 
 /** One line of model text: inline Markdown only, no blocks. */
