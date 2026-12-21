@@ -2,12 +2,7 @@
  * /mainnet: Brújula's v2 contracts on Stellar mainnet, driven from the
  * browser.
  *
- * Five calls, each signed by the person's own wallet and sent straight to a
- * Soroban RPC (see docs/mainnet.md):
- *   - the agent's owner registers it (`register`) and pauses or resumes it (`set_active`);
- *   - the client locks the price in USDC (`create_escrow`), approves the
- *     delivery (`approve`) or, when the deadline passes with no delivery,
- *     gets the USDC back (`refund_expired`).
+ * See docs/mainnet.md for signed registry actions and free lookups.
  * Brújula's servers take no part: the page needs no session and no API.
  */
 
@@ -97,21 +92,26 @@ export default function MainnetPage() {
       call: (w: ConnectedWallet, onSent: (hash: string) => void) => Promise<Invoked>,
       after?: (w: ConnectedWallet, result: Invoked) => void | Promise<void>,
     ) => {
+      if (busy) return
       if (!wallet) return say(section, "error", t("mainnet.connectFirst"))
       setBusy(section)
       say(section, "info", t("mainnet.confirmIn", { wallet: wallet.name }))
+      let submitted: string | undefined
       try {
-        const result = await call(wallet, (hash) => say(section, "info", t("mainnet.sent"), hash))
+        const result = await call(wallet, (hash) => {
+          submitted = hash
+          say(section, "info", t("mainnet.sent"), hash)
+        })
         say(section, "ok", t("mainnet.done"), result.hash)
         await after?.(wallet, result)
         void refreshBalance(wallet.address)
       } catch (error) {
-        say(section, "error", explain(error, contract))
+        say(section, "error", explain(error, contract), submitted)
       } finally {
         setBusy(null)
       }
     },
-    [wallet, say, t, explain, refreshBalance],
+    [busy, wallet, say, t, explain, refreshBalance],
   )
 
   // ── Wallet ──────────────────────────────────────────────────────────────
@@ -275,6 +275,31 @@ export default function MainnetPage() {
       "registry",
       async (w, onSent) => (await contracts()).setAgentActive(w.address, target.handle, !target.active, w.sign, onSent),
       () => loadAgent(target.handle).catch(() => undefined),
+    )
+  }
+
+  function renewAgent(handle: string) {
+    void run("agent", "registry", async (w, onSent) =>
+      (await contracts()).extendAgentTtl(w.address, handle, w.sign, onSent),
+    )
+  }
+
+  function verifyRecord(handle: string) {
+    void run(
+      "agent",
+      "registry",
+      async (w, onSent) => (await contracts()).verifyAgent(w.address, handle, w.sign, onSent),
+      async (_, result) => {
+        // Keep the confirmed hash even if the RPC omitted the return value.
+        try {
+          const record = (await contracts()).decodeAgent(result.returnValue)
+          if (record.handle !== handle) throw new Error("Unexpected agent")
+          setAgent(record)
+          say("agent", "ok", t("mainnet.recordConfirmed", { handle }), result.hash)
+        } catch {
+          say("agent", "info", t("mainnet.recordUnavailable"), result.hash)
+        }
+      },
     )
   }
 
@@ -471,7 +496,7 @@ export default function MainnetPage() {
             <button
               type="button"
               className={wallet ? "btn-ghost btn-sm" : "btn-primary"}
-              disabled={busyHere("wallet")}
+              disabled={!!busy}
               onClick={findWallets}
             >
               {wallet ? t("mainnet.switch") : t("mainnet.connect")}
@@ -525,7 +550,7 @@ export default function MainnetPage() {
               </Field>
             </div>
             <div className="sm:col-span-2 flex flex-wrap gap-2">
-              <button type="submit" className="btn-primary" disabled={!wallet || busyHere("agent")}>
+              <button type="submit" className="btn-primary" disabled={!wallet || !!busy}>
                 {t(editing ? "mainnet.save" : "mainnet.register")}
               </button>
               {editing && (
@@ -544,7 +569,7 @@ export default function MainnetPage() {
               value={agentQuery}
               onChange={(e) => setAgentQuery(e.target.value)}
             />
-            <button type="submit" className="btn-ghost btn-sm">
+            <button type="submit" className="btn-ghost btn-sm" disabled={!!busy}>
               {t("mainnet.lookupAgent")}
             </button>
           </form>
@@ -568,6 +593,27 @@ export default function MainnetPage() {
               </div>
               {offer && <Line label={t("mainnet.offeredTo")} href={accountUrl(offer)} value={offer} />}
 
+              <div className="contract-line flex-wrap">
+                <p className="t-small">{t("mainnet.registryFees")}</p>
+                <div className="flex flex-wrap gap-2 justify-end">
+                  <button
+                    type="button"
+                    className="btn-ghost btn-sm btn-inline"
+                    disabled={!wallet || !!busy}
+                    onClick={() => renewAgent(agent.handle)}
+                  >
+                    {t("mainnet.renew")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost btn-sm btn-inline"
+                    disabled={!wallet || !!busy}
+                    onClick={() => verifyRecord(agent.handle)}
+                  >
+                    {t("mainnet.verifyRecord")}
+                  </button>
+                </div>
+              </div>
               {wallet?.address === agent.owner ? (
                 <>
                   <div className="contract-line">
@@ -576,7 +622,7 @@ export default function MainnetPage() {
                       <button
                         type="button"
                         className="btn-ghost btn-sm btn-inline"
-                        disabled={busyHere("agent")}
+                        disabled={!!busy}
                         onClick={() => startEdit(agent)}
                       >
                         {t("mainnet.edit")}
@@ -584,7 +630,7 @@ export default function MainnetPage() {
                       <button
                         type="button"
                         className="btn-ghost btn-sm btn-inline"
-                        disabled={busyHere("agent")}
+                        disabled={!!busy}
                         onClick={() => toggleAgent(agent)}
                       >
                         {t(agent.active ? "mainnet.pause" : "mainnet.resume")}
@@ -593,7 +639,7 @@ export default function MainnetPage() {
                         <button
                           type="button"
                           className="btn-ghost btn-sm btn-inline"
-                          disabled={busyHere("agent")}
+                          disabled={!!busy}
                           onClick={() => offerAgent(agent, agent.owner)}
                         >
                           {t("mainnet.withdraw")}
@@ -617,7 +663,7 @@ export default function MainnetPage() {
                         value={newOwner}
                         onChange={(e) => setNewOwner(e.target.value)}
                       />
-                      <button type="submit" className="btn-primary btn-sm btn-inline" disabled={busyHere("agent")}>
+                      <button type="submit" className="btn-primary btn-sm btn-inline" disabled={!!busy}>
                         {t("mainnet.propose")}
                       </button>
                     </span>
@@ -629,7 +675,7 @@ export default function MainnetPage() {
                   <button
                     type="button"
                     className="btn-primary btn-sm btn-inline"
-                    disabled={busyHere("agent")}
+                    disabled={!!busy}
                     onClick={() => acceptAgent(agent)}
                   >
                     {t("mainnet.accept")}
