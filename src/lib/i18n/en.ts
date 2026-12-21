@@ -1184,7 +1184,7 @@ export const en: Es = {
   "mainnet.recordUnavailable": "Transaction confirmed. Use Look up to reload the record.",
   "mainnet.pause": "Pause and sign",
   "mainnet.resume": "Resume and sign",
-  "mainnet.notOwner": "Only its owner can pause or resume it.",
+  "mainnet.notOwner": "Only its owner can edit, pause or resume it.",
   "mainnet.noAgent": "No agent has that handle.",
   "mainnet.hire": "Hire",
   "mainnet.hireIntro":

@@ -62,6 +62,8 @@ const NETWORK = localDemo ? "Local" : NETWORK_LABEL
 export function AppShell({ address, children }: { address: string | null; children: ReactNode }) {
   const { t } = useI18n()
   const pathname = usePathname()
+  // The registry has its own wallet and always uses the public Stellar network.
+  const mainnet = isSectionActive("/mainnet", pathname)
   const router = useRouter()
   const [name, setName] = useState("")
   // null = not asked yet, "" = the lookup failed, else the figure.
@@ -74,7 +76,7 @@ export function AppShell({ address, children }: { address: string | null; childr
   //
   // A visitor has no profile to ask for, and asking would only collect a 401.
   useEffect(() => {
-    if (!address || pathname === "/verify" || pathname === "/dashboard") return
+    if (mainnet || !address || pathname === "/verify" || pathname === "/dashboard") return
     let cancelled = false
     getProfile()
       .then((p) => !cancelled && setName(p.display_name))
@@ -82,13 +84,13 @@ export function AppShell({ address, children }: { address: string | null; childr
     return () => {
       cancelled = true
     }
-  }, [address, pathname])
+  }, [address, pathname, mainnet])
 
   // The balance used to live in the header's dropdown, which no longer
   // exists. It is read once per mount rather than per dropdown-open, because
   // here it is always on screen.
   useEffect(() => {
-    if (!address || pathname === "/verify" || pathname === "/dashboard") return
+    if (mainnet || !address || pathname === "/verify" || pathname === "/dashboard") return
     let cancelled = false
     if (localDemo) {
       const refresh = () => import("@/lib/escrow-client")
@@ -108,7 +110,7 @@ export function AppShell({ address, children }: { address: string | null; childr
     return () => {
       cancelled = true
     }
-  }, [address, pathname])
+  }, [address, pathname, mainnet])
 
   async function copyAddress() {
     if (!address) return
@@ -167,13 +169,21 @@ export function AppShell({ address, children }: { address: string | null; childr
           </nav>
         </div>
 
-        {!address && !testnetPreview && (
+        {mainnet && (
+          <div className="side-foot">
+            <div className="side-wallet">
+              <small>{t("nav.networkLabel", { network: "Mainnet" })}</small>
+              <p className="t-small">{t("mainnet.walletHint")}</p>
+            </div>
+          </div>
+        )}
+        {!mainnet && !address && !testnetPreview && (
           <div className="side-foot">
             <GuestBox pathname={pathname} />
           </div>
         )}
 
-        {address && (
+        {!mainnet && address && (
         <div className="side-foot">
           <div className="side-wallet">
             <small>{t("nav.networkLabel", { network: NETWORK })}</small>
@@ -244,8 +254,8 @@ export function AppShell({ address, children }: { address: string | null; childr
           </div>
           <div className="top-actions">
             <LangSwitch />
-            <span className="status-pill"><i aria-hidden="true" /> {NETWORK}</span>
-            {testnetPreview ? <TestnetWallet /> : address ? (
+            <span className="status-pill"><i aria-hidden="true" /> {mainnet ? "Mainnet" : NETWORK}</span>
+            {mainnet ? null : testnetPreview ? <TestnetWallet /> : address ? (
               <span className="avatar" title={name || short}>{initial}</span>
             ) : (
               <Link
@@ -266,7 +276,7 @@ export function AppShell({ address, children }: { address: string | null; childr
         <div className="app-content">{children}</div>
 
         {/* Follows you across screens while a contract is open. */}
-        <EscrowBar />
+        {!mainnet && <EscrowBar />}
       </main>
     </div>
   )

@@ -40,9 +40,14 @@ beforeEach(async () => {
   fireEvent.click(button("Look up"))
   expect(await screen.findByRole("button", { name: "Renew storage" })).toBeDisabled()
   expect(button("Verify on-chain")).toBeDisabled()
+  expect(button("Register and sign")).toBeDisabled()
+  expect(button("Edit")).toBeDisabled()
+  expect(button("Pause and sign")).toBeDisabled()
   expect(invokeContract).not.toHaveBeenCalled()
   fireEvent.click(button("Connect wallet"))
   await screen.findByText(/Connected with Cosmos Pay/i)
+  expect(button("Edit")).toBeEnabled()
+  expect(button("Pause and sign")).toBeEnabled()
 })
 
 it("uses the same account for two separate transactions and renders the signed return value", async () => {
