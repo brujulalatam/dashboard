@@ -9,14 +9,15 @@
  */
 
 import type {
+  AccessPerson,
   Language,
+  MeResponse,
   ReportFix,
   ReportResponse,
   RepositoryView,
   ReposResponse,
   StartProjectResponse,
   TicketResponse,
-  WebUser,
 } from "@/lib/code-review-types"
 
 /** A failed call: the HTTP status (0 when the API could not be reached) and the API's code. */
@@ -126,7 +127,13 @@ export function createCodeReviewApi(options: CodeReviewApiOptions) {
     /** Revoke the session (204, no body). */
     logout: () => request<null>("POST", "/auth/logout"),
 
-    me: async (): Promise<WebUser> => (await request<{ user: WebUser }>("GET", "/me")).user,
+    me: () => request<MeResponse>("GET", "/me"),
+
+    /** The waitlist and everyone decided on. Admins only: 403 `forbidden` otherwise. */
+    access: () => request<{ people: AccessPerson[] }>("GET", "/access"),
+
+    decideAccess: (userId: number, status: "approved" | "blocked") =>
+      request<{ status: "approved" | "blocked" }>("POST", `/access/${segment(userId)}`, { status }),
 
     repos: () => request<ReposResponse>("GET", "/repos"),
 

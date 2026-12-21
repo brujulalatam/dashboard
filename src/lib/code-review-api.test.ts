@@ -6,16 +6,16 @@
  */
 
 import { CodeReviewApiError, createCodeReviewApi } from "@/lib/code-review-api"
-import { REPOS, USER, apiFetch, report, repositoryView } from "@/test/code-review-fixtures"
+import { APPROVED, REPOS, USER, apiFetch, report, repositoryView } from "@/test/code-review-fixtures"
 
 const BASE = "https://api.example.test/"
 
 describe("createCodeReviewApi", () => {
   test("signs every call with the session token under /v1/code-review", async () => {
-    const api = apiFetch({ "GET /me": { body: { user: USER } }, "GET /repos": { body: REPOS } })
+    const api = apiFetch({ "GET /me": { body: { user: USER, access: APPROVED } }, "GET /repos": { body: REPOS } })
     const client = createCodeReviewApi({ baseUrl: BASE, token: "tok", fetch: api.fetch })
 
-    expect(await client.me()).toEqual(USER)
+    expect(await client.me()).toEqual({ user: USER, access: APPROVED })
     expect(await client.repos()).toEqual(REPOS)
     expect(api.calls.map((call) => call.path)).toEqual(["/me", "/repos"])
     for (const call of api.calls) expect(call.headers.authorization).toBe("Bearer tok")

@@ -1,0 +1,23 @@
+---
+/** Who may use Lyzard: the waitlist and the people an admin approved or blocked. The API lets only admins read it. */
+import BaseLayout from "@/layouts/BaseLayout.astro"
+import CodeReviewAccessIsland from "@/islands/code-review-access"
+import { optionalAppSession } from "@/lib/app-session"
+import { parseNotice, readToken } from "@/lib/code-review-session"
+import { translator } from "@/lib/i18n/translate"
+import { pageProps } from "@/lib/page"
+
+const page = pageProps(Astro)
+const { t } = translator(page.lang)
+---
+
+<BaseLayout title={t("cr.access.title")} noindex>
+  <CodeReviewAccessIsland
+    client:load
+    address={optionalAppSession(Astro.cookies)}
+    {...page}
+    signedIn={!!readToken(Astro.cookies)}
+    notice={parseNotice(Astro.url.searchParams.get("notice"))}
+    path={Astro.url.pathname}
+  />
+</BaseLayout>

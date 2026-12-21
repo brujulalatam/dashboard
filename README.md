@@ -157,6 +157,8 @@ Renamed from the Next app: `NEXT_PUBLIC_API_URL` (mcp-meta) is `PUBLIC_MCP_META_
   (`src/lib/wallet-auth.ts`). Sign-out revokes the session at the API.
 - **Same-origin proxies.** `/api/profile` and `/api/pm` forward to the API with the cookie's token as
   `Authorization: Bearer`, because the browser cannot read its own httpOnly cookie.
+- **Code review access.** Anyone can sign in with GitHub, but they wait until an admin approves them on
+  `/code-review/access` (admins are the backend's `CODE_REVIEW_ADMIN_IDS`; the API enforces all of it).
 - **Code review.** "Sign in with GitHub" goes to `/code-review/auth/start`, which puts a random nonce in the
   httpOnly `brujula_cr_nonce` cookie (path `/code-review/auth`, 10 minutes) and sends the browser to the API
   (`/v1/code-review/auth/github?returnTo=…&nonce=…`). GitHub comes back through the API to

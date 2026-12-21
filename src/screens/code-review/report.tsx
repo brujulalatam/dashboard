@@ -212,12 +212,13 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
   const failure = state.status === "error" && state.error instanceof CodeReviewLoadError ? state.error : null
   const ended = !!failure?.unauthorized
   const forbidden = failure?.status === 403
+  const notApproved = !!failure?.notApproved
   const missing = failure?.status === 404
 
   const router = useRouter()
   useEffect(() => {
-    if (forbidden) router.replace(withNotice("/code-review", "not-found"))
-  }, [forbidden, router])
+    if (forbidden) router.replace(notApproved ? "/code-review" : withNotice("/code-review", "not-found"))
+  }, [forbidden, notApproved, router])
 
   const ready = signedIn && state.status === "ready" ? state.data : null
   const report: ProjectReport | null = ready?.data.report ?? null

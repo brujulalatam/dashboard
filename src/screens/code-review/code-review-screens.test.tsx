@@ -5,11 +5,12 @@
  */
 
 import { act, fireEvent, render, screen } from "@testing-library/react"
+import { CodeReviewAccess } from "@/screens/code-review/access"
 import { CodeReviewHome } from "@/screens/code-review/home"
 import { CodeReviewRepository } from "@/screens/code-review/repository"
 import { CodeReviewReport, FIX_POLL_MS, REPORT_POLL_MS } from "@/screens/code-review/report"
 import { es } from "@/lib/i18n/es"
-import { REPOS, USER, browserFetch, pullStatus, report, reportFix, repositoryView } from "@/test/code-review-fixtures"
+import { APPROVED, REPOS, USER, accessPerson, browserFetch, pullStatus, report, reportFix, repositoryView } from "@/test/code-review-fixtures"
 
 const replace = vi.fn()
 vi.mock("@/lib/navigation", async (original) => ({
@@ -17,7 +18,7 @@ vi.mock("@/lib/navigation", async (original) => ({
   useRouter: () => ({ push: vi.fn(), replace }),
 }))
 
-const ME = { body: { user: USER, csrf: "csrf-value" } }
+const ME = { body: { user: USER, access: APPROVED, csrf: "csrf-value" } }
 const REPO = { owner: "brujulalatam", repo: "dashboard" }
 const REPORT_PATH = "GET /repos/brujulalatam/dashboard/reports/r1"
 
@@ -80,6 +81,57 @@ describe("home", () => {
     await act(async () => screen.getByRole("button", { name: es["common.retry"] }).click())
     expect(await screen.findByText("brujulalatam/notes")).toBeInTheDocument()
     expect(api.calls).toHaveLength(2)
+  })
+})
+
+describe("waitlist", () => {
+  const NOT_APPROVED = { status: 403, body: { error: "not-approved" } }
+  const me = (access: Partial<typeof APPROVED>) => ({ body: { user: USER, access: { ...APPROVED, ...access }, csrf: "csrf-value" } })
+
+  test("someone waiting is told so, and gets in once approved", async () => {
+    useApi({ "GET /me": me({ status: "pending" }), "GET /repos": NOT_APPROVED })
+    const { container } = render(<CodeReviewHome signedIn notice={null} path="/code-review" />)
+    expect(await screen.findByText(es["cr.waitlist.title"])).toBeInTheDocument()
+    expect(container.querySelector('form[action="/code-review/logout"]')).not.toBeNull()
+    expect(container.querySelector('a[href="/code-review/access"]')).toBeNull()
+
+    useApi({ "GET /me": ME, "GET /repos": { body: REPOS } })
+    await act(async () => screen.getByRole("button", { name: es["cr.waitlist.check"] }).click())
+    expect(await screen.findByText("brujulalatam/notes")).toBeInTheDocument()
+  })
+
+  test("a blocked account is told it has no access", async () => {
+    useApi({ "GET /me": me({ status: "blocked" }), "GET /repos": NOT_APPROVED })
+    render(<CodeReviewHome signedIn notice={null} path="/code-review" />)
+    expect(await screen.findByText(es["cr.waitlist.blockedTitle"])).toBeInTheDocument()
+  })
+
+  test("a repository link sends someone waiting to the waitlist message", async () => {
+    useApi({ "GET /me": me({ status: "pending" }), "GET /repos/brujulalatam/dashboard": NOT_APPROVED })
+    render(<CodeReviewRepository {...REPO} signedIn notice={null} path="/x" />)
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/code-review"))
+  })
+
+  test("an admin sees how many wait, and decides on each person", async () => {
+    useApi({ "GET /me": me({ admin: true, pending: 1 }), "GET /repos": { body: REPOS } })
+    const home = render(<CodeReviewHome signedIn notice={null} path="/code-review" />)
+    expect(await screen.findByText(es["cr.access.linkPending"].replace("{count}", "1"), { exact: false })).toHaveAttribute("href", "/code-review/access")
+    home.unmount()
+
+    const people = [accessPerson(9, "ana", { installations: ["acme"] }), accessPerson(10, "beto", { status: "approved", decidedAt: "2026-12-21T13:00:00.000Z", decidedBy: "octocat" })]
+    useApi({ "GET /me": me({ admin: true, pending: 1 }), "GET /access": { body: { people } } })
+    const { container } = render(<CodeReviewAccess signedIn notice={null} path="/code-review/access" />)
+    expect(await screen.findByText(/acme/)).toBeInTheDocument()
+    const offered = (id: number) =>
+      [...container.querySelectorAll(`form[action="/code-review/access/${id}"] input[name="status"]`)].map((input) => input.getAttribute("value"))
+    expect(offered(9)).toEqual(["approved", "blocked"])
+    expect(offered(10)).toEqual(["blocked"])
+  })
+
+  test("the access page sends anyone else away", async () => {
+    useApi({ "GET /me": ME, "GET /access": { status: 403, body: { error: "forbidden" } } })
+    render(<CodeReviewAccess signedIn notice={null} path="/code-review/access" />)
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/code-review"))
   })
 })
 

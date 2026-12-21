@@ -7,7 +7,7 @@
  */
 
 import { noticeForError, type Notice } from "@/lib/code-review-paths"
-import type { ReportResponse, RepositoryView, ReposResponse, WebUser } from "@/lib/code-review-types"
+import type { AccessPerson, MeResponse, ReportResponse, RepositoryView, ReposResponse } from "@/lib/code-review-types"
 
 export class CodeReviewLoadError extends Error {
   constructor(
@@ -21,6 +21,11 @@ export class CodeReviewLoadError extends Error {
   /** The GitHub session ended: sign in again. */
   get unauthorized(): boolean {
     return this.status === 401
+  }
+
+  /** Signed in, but still on the waitlist or blocked. */
+  get notApproved(): boolean {
+    return this.code === "not-approved"
   }
 
   /** Not installed there, or nothing this person can open. */
@@ -48,7 +53,8 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 export const codeReviewData = {
-  me: (signal?: AbortSignal) => get<{ user: WebUser; csrf: string | null }>("/me", signal),
+  me: (signal?: AbortSignal) => get<MeResponse & { csrf: string | null }>("/me", signal),
+  access: (signal?: AbortSignal) => get<{ people: AccessPerson[] }>("/access", signal),
   repos: (signal?: AbortSignal) => get<ReposResponse>("/repos", signal),
   repository: (owner: string, repo: string, signal?: AbortSignal) =>
     get<RepositoryView>(`/repos/${segment(owner)}/${segment(repo)}`, signal),

@@ -3,13 +3,27 @@
  * and a fake `fetch` that serves them by method and path.
  */
 
-import type { ProjectFinding, ProjectReport, PullStatus, ReportFix, RepositoryView, ReposResponse, WebUser } from "@/lib/code-review-types"
+import type { AccessPerson, AccessView, ProjectFinding, ProjectReport, PullStatus, ReportFix, RepositoryView, ReposResponse, WebUser } from "@/lib/code-review-types"
 
 export const USER: WebUser = {
   id: 7,
   login: "octocat",
   name: "The Octocat",
   avatarUrl: "https://avatars.githubusercontent.com/u/7?v=4",
+}
+
+export const APPROVED: AccessView = { status: "approved", admin: false, pending: 0 }
+
+export function accessPerson(id: number, login: string, overrides: Partial<AccessPerson> = {}): AccessPerson {
+  return {
+    user: { id, login, name: null, avatarUrl: "" },
+    status: "pending",
+    requestedAt: "2026-12-21T12:00:00.000Z",
+    decidedAt: null,
+    decidedBy: null,
+    installations: [],
+    ...overrides,
+  }
 }
 
 export const REPOS: ReposResponse = {
