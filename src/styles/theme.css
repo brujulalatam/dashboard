@@ -16,9 +16,14 @@
    tokens and look the same in both themes.
    ══════════════════════════════════════════════════════════════════════ */
 
-:root { color-scheme: light dark; }
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
+@supports (color: light-dark(#000, #fff)) {
+  :root { color-scheme: light dark; }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+}
+
+/* Light fallback for the token this sheet introduces; overridden below where light-dark() works. */
+:root { --on-accent: #ffffff; }
 
 /* A custom property takes any value, so a browser without light-dark() would
    keep it as written and every var() using it would resolve to nothing. Behind

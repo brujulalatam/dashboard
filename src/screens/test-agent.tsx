@@ -129,8 +129,8 @@ export default function TestAgentPage({ name }: { name: string }) {
               onClick={() => setSelectedTool(t)}
               className={`text-xs px-3 py-1  border transition-colors ${
                 selectedTool === t
-                  ? "bg-[var(--text)] text-white border-neutral-900"
-                  : "bg-[var(--surface)] text-[var(--muted)] border-[var(--border)] hover:border-neutral-400"
+                  ? "bg-[var(--text)] text-[var(--surface)] border-[var(--text)]"
+                  : "bg-[var(--surface)] text-[var(--muted)] border-[var(--border)] hover:border-[var(--border2)]"
               }`}
             >
               {t.split(".").pop()}
