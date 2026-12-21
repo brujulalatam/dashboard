@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { useI18n, type Key } from "@/lib/i18n"
 import { useSearchParams } from "@/lib/navigation"
-import { EXPLORER_URL } from "@/lib/env"
+import { EXPLORER_URL, IS_MAINNET } from "@/lib/env"
 import { localDemo, testnetPreview,realAgents } from "@/lib/local-demo"
 import { contract, configured, readEvidence } from "@/lib/evidence-rpc"
 import { parseEvidence, inspectEvidence, decodeZip, type Evidence, type PackageData } from "@/lib/evidence"
@@ -256,6 +256,7 @@ export default function VerifyPage() {
         <h1 className="t-hero">{t("verify.title")}</h1>
         <p className="t-intro">{t("proof.intro")}</p>
       </section>
+      {IS_MAINNET && <a className="btn-primary" href="/verify/mainnet">{t("attestation.title")} · Mainnet →</a>}
       {localDemo || (testnetPreview && !realAgents) ? (
         <section className="card market-detail">
           <div className="section-label">{t(testnetPreview ? "proof.live" : "proof.local")}</div>

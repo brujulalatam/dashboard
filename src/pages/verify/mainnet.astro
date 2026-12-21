@@ -1,0 +1,10 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro"
+import Mainnet from "@/islands/mainnet"
+import { pageProps } from "@/lib/page"
+import { IS_MAINNET } from "@/lib/env"
+if (!IS_MAINNET) return Astro.redirect("/verify", 307)
+---
+<BaseLayout noindex>
+  <Mainnet client:load address={null} {...pageProps(Astro)} />
+</BaseLayout>

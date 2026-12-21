@@ -70,6 +70,8 @@ function origin(value: string): string {
 function contentSecurityPolicy(): string {
   const cosmos = origin(import.meta.env.PUBLIC_COSMOS_API?.trim() || "https://api.cosmospay.lat/cosmos-api")
   const connect = ["'self'", "https://soroban-testnet.stellar.org", MCP_META_URL, MARKETPLACE_URL, HORIZON_URL, cosmos, "https://friendbot.stellar.org"]
+  if (import.meta.env.PUBLIC_STELLAR_NETWORK?.trim().toUpperCase() === "PUBLIC")
+    connect.push("https://mainnet.sorobanrpc.com")
   return [
     "default-src 'self'",
     `connect-src ${connect.filter(Boolean).join(" ")}`,

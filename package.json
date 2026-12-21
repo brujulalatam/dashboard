@@ -16,6 +16,8 @@
     "testnet:setup": "node scripts/testnet/setup-lab.mjs",
     "testnet:check": "node scripts/testnet/run.mjs",
     "testnet:verify": "node scripts/testnet/verify.mjs",
+    "dev:mainnet": "PUBLIC_ATTESTATION_SIGNING=0 npm run dev:attestation",
+    "dev:attestation": "PUBLIC_STELLAR_NETWORK=PUBLIC PUBLIC_APP_URL=http://127.0.0.1:3014 PUBLIC_MARKETPLACE_URL=http://127.0.0.1:3014 PUBLIC_MCP_META_URL=http://127.0.0.1:3014 PUBLIC_COSMOS_API=http://127.0.0.1:3014 PUBLIC_LANDING_URL=http://127.0.0.1:3014 astro dev --host 127.0.0.1 --port 3014",
     "dev:local": "node scripts/local-identity.mjs",
     "build": "astro build",
     "preview": "astro preview --port 3002",
