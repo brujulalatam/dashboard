@@ -144,6 +144,7 @@ export default function MainnetPage() {
     try {
       const { connectWallet } = await import("@/lib/mainnet/wallet")
       const connected = await connectWallet(choice)
+      if (editing && connected.address !== wallet?.address) cancelEdit()
       setWallet(connected)
       setNotices({})
       void refreshBalance(connected.address)
@@ -249,6 +250,7 @@ export default function MainnetPage() {
   }
 
   function startEdit(target: Agent) {
+    if (!wallet || wallet.address !== target.owner) return say("agent", "error", t("mainnet.notOwner"))
     setEditing(target.handle)
     setForm({
       handle: target.handle,
@@ -270,6 +272,7 @@ export default function MainnetPage() {
   }
 
   function toggleAgent(target: Agent) {
+    if (!wallet || wallet.address !== target.owner) return say("agent", "error", t("mainnet.notOwner"))
     void run(
       "agent",
       "registry",

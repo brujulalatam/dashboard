@@ -105,3 +105,16 @@ it("keeps the submitted hash on polling failure and prevents another click while
   await screen.findByRole("alert")
   expect(screen.getByRole("link", { name: /View the transaction/ })).toHaveAttribute("href", txUrl(hash))
 })
+
+it("keeps owner actions disabled when the connected account looks up another owner's record", async () => {
+  vi.mocked(readContract).mockImplementation(async (_, method) =>
+    method === "proposed_owner" ? null : { ...record, handle: "other", owner: "other-owner" },
+  )
+  fireEvent.change(screen.getByPlaceholderText("Handle"), { target: { value: "other" } })
+  fireEvent.click(button("Look up"))
+  expect(await screen.findByText(/Only its owner can edit/)).toBeVisible()
+  expect(button("Edit")).toBeDisabled()
+  expect(button("Pause and sign")).toBeDisabled()
+  expect(button("Verify on-chain")).toBeEnabled()
+  expect(invokeContract).not.toHaveBeenCalled()
+})
