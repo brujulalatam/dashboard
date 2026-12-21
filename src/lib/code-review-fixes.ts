@@ -9,7 +9,8 @@ import type { FixOutcomeStatus, ReportFix } from "@/lib/code-review-types"
 
 export type FindingFixState =
   | { kind: "fixing" }
-  | { kind: "fixed"; pull: { number: number; url: string }; note: string }
+  /** `pull` is null while the fix that fixed it is still running: its pull request opens at the end. */
+  | { kind: "fixed"; pull: { number: number; url: string } | null; note: string }
   | { kind: "outcome"; status: FixOutcomeStatus; note: string }
   | { kind: "error"; error: string | null }
 
@@ -32,9 +33,17 @@ export function coveredFindings(fixes: readonly ReportFix[]): Set<string> {
  */
 export function findingFixStates(fixes: readonly ReportFix[]): Map<string, FindingFixState> {
   const states = new Map<string, FindingFixState>()
+  // A running fix saves each finding's outcome as it goes: a finding shows it
+  // at once ("fixed" before its pull request exists), the rest are being fixed.
   for (const fix of fixes) {
     if (!isActiveFix(fix)) continue
-    fix.findingIds.forEach((id) => states.set(id, { kind: "fixing" }))
+    for (const id of fix.findingIds) {
+      if (states.has(id)) continue
+      const outcome = fix.outcomes.find((item) => item.findingId === id)
+      if (!outcome) states.set(id, { kind: "fixing" })
+      else if (outcome.status === "fixed") states.set(id, { kind: "fixed", pull: null, note: outcome.note })
+      else states.set(id, { kind: "outcome", status: outcome.status, note: outcome.note })
+    }
   }
   for (const fix of fixes) {
     if (fix.status !== "done" || !fix.pull) continue
@@ -64,3 +73,32 @@ export function outcomeCounts(fix: ReportFix): Record<FixOutcomeStatus, number> 
   fix.outcomes.forEach((outcome) => (counts[outcome.status] += 1))
   return counts
 }
+
+export type FixProgress = {
+  /** Findings this fix already went through. */
+  done: number
+  /** Of those, the ones it fixed. */
+  fixed: number
+  total: number
+  /** `done` over `total`, 0 to 100. */
+  percent: number
+}
+
+/** How far a fix is: findings gone through and fixed, out of the ones it took. */
+export function fixProgress(fix: ReportFix): FixProgress {
+  const ids = new Set(fix.findingIds)
+  const seen = fix.outcomes.filter((outcome) => ids.has(outcome.findingId))
+  const total = ids.size
+  const done = fix.status === "done" || fix.status === "failed" ? total : Math.min(total, seen.length)
+  const fixed = seen.filter((outcome) => outcome.status === "fixed").length
+  return { done, fixed, total, percent: total === 0 ? 100 : Math.round((done / total) * 100) }
+}
+
+/** How much of the report is fixed, by the findings' states. */
+export function reportFixProgress(findingIds: readonly string[], states: ReadonlyMap<string, FindingFixState>) {
+  const total = findingIds.length
+  const fixed = findingIds.filter((id) => states.get(id)?.kind === "fixed").length
+  const fixing = findingIds.filter((id) => states.get(id)?.kind === "fixing").length
+  return { fixed, fixing, total, percent: total === 0 ? 0 : Math.round((fixed / total) * 100) }
+}
+

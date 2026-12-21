@@ -1,234 +1,28 @@
 ---
 /**
  * One repository: its open pull requests with Lyzard's status and a review
- * button, the project review form (a branch) and the project reports.
+ * button, the project review form (a branch) and the project reports. The
+ * data loads from the browser (`@/screens/code-review/repository`).
  */
-import CodeReviewLayout from "@/layouts/CodeReviewLayout.astro"
-import GitHubAccount from "@/components/code-review/GitHubAccount.astro"
-import LoadError from "@/components/code-review/LoadError.astro"
-import Notice from "@/components/code-review/Notice.astro"
-import ScaleStrip from "@/components/code-review/ScaleStrip.astro"
-import SignInPanel from "@/components/code-review/SignInPanel.astro"
-import { CodeReviewApiError } from "@/lib/code-review-api"
-import { compact, formatDate, githubLink, pullSummary } from "@/lib/code-review-format"
-import {
-  apiFor,
-  clearToken,
-  csrfToken,
-  loadErrorNotice,
-  parseNotice,
-  readToken,
-  repoParams,
-  repoPath,
-  withNotice,
-  type Notice as NoticeKey,
-} from "@/lib/code-review-session"
-import type { ProjectReport, RepositoryView, WebUser } from "@/lib/code-review-types"
-import { translator } from "@/lib/i18n/translate"
-import { requestLang } from "@/lib/page"
+import BaseLayout from "@/layouts/BaseLayout.astro"
+import CodeReviewRepositoryIsland from "@/islands/code-review-repository"
+import { optionalAppSession } from "@/lib/app-session"
+import { parseNotice, readToken, repoParams, withNotice } from "@/lib/code-review-session"
+import { pageProps } from "@/lib/page"
 
 const names = repoParams(Astro.params)
 if (!names) return Astro.redirect(withNotice("/code-review", "not-found"), 303)
-
-const lang = requestLang(Astro.cookies)
-const { t } = translator(lang)
-const path = Astro.url.pathname
-
-let notice: NoticeKey | null = parseNotice(Astro.url.searchParams.get("notice"))
-let token = readToken(Astro.cookies)
-let view: { kind: "signed-out" } | { kind: "ready"; user: WebUser; data: RepositoryView } | { kind: "error" } = {
-  kind: "signed-out",
-}
-
-if (token) {
-  const api = apiFor(token)
-  try {
-    const [user, data] = await Promise.all([api.me(), api.repository(names.owner, names.repo)])
-    view = { kind: "ready", user, data }
-  } catch (error) {
-    if (error instanceof CodeReviewApiError && error.unauthorized) {
-      clearToken(Astro.cookies)
-      token = null
-      notice = "session-ended"
-    } else if (error instanceof CodeReviewApiError && (error.status === 404 || error.status === 403)) {
-      // Not installed there, or not something this person can open.
-      return Astro.redirect(withNotice("/code-review", "not-found"), 303)
-    } else {
-      view = { kind: "error" }
-      notice = loadErrorNotice(error) ?? notice
-    }
-  }
-}
-
-const csrf = token ? csrfToken(token) : null
-const repo = view.kind === "ready" ? view.data.repo : null
-const canWrite = view.kind === "ready" ? view.data.repo.canWrite : false
-const base = repo ? repoPath(repo.owner, repo.name) : repoPath(names.owner, names.repo)
-const repoUrl = repo ? githubLink(repo.htmlUrl) : null
-const budget = view.kind === "ready" && typeof view.data.maxContextChars === "number" ? view.data.maxContextChars : null
-
-function reportLine(report: ProjectReport): string {
-  const findings = report.result?.findings.length ?? 0
-  const status =
-    report.status === "done" && report.result
-      ? `${t(`cr.risk.${report.result.risk}`)}, ${findings === 1 ? t("cr.findings.one") : t("cr.findings.other", { count: findings })}`
-      : t(`cr.status.${report.status}`)
-  return `${formatDate(report.createdAt, lang)}, ${status}`
-}
 ---
 
-<CodeReviewLayout title={`${names.owner}/${names.repo}`}>
-  <header class="cr-head">
-    <div>
-      <nav class="cr-crumbs" aria-label={t("cr.kicker")}>
-        <a href="/code-review">{t("cr.repositories")}</a>
-        <span aria-hidden="true">/</span>
-        <span>{repo ? `${repo.owner}/${repo.name}` : `${names.owner}/${names.repo}`}</span>
-      </nav>
-      <h1 class="t-hero" style="overflow-wrap: anywhere">
-        {repo ? `${repo.owner}/${repo.name}` : `${names.owner}/${names.repo}`}
-      </h1>
-      {repo?.description && <p class="t-intro">{repo.description}</p>}
-      {
-        repoUrl && (
-          <a class="cr-link" href={repoUrl} rel="noopener noreferrer">
-            {t("cr.openOnGitHub")} ↗
-          </a>
-        )
-      }
-    </div>
-    {view.kind === "ready" && <GitHubAccount user={view.user} csrf={csrf} lang={lang} />}
-  </header>
-
-  <Notice notice={notice} lang={lang} closeHref={path} />
-
-  {view.kind === "signed-out" && <SignInPanel lang={lang} returnTo={path} />}
-
-  {view.kind === "error" && <LoadError lang={lang} retryHref={path} />}
-
-  {
-    view.kind === "ready" && (
-      <>
-        <section class="cr-section">
-          <h2 class="t-h2">{t("cr.projectReview")}</h2>
-          <p class="t-small" style="max-width: 68ch">
-            {budget !== null ? t("cr.projectIntro", { budget: compact(budget, lang) }) : t("cr.projectIntroNoBudget")}
-          </p>
-          {canWrite && csrf ? (
-            <form class="cr-start" method="post" action={`${base}/projects`}>
-              <input type="hidden" name="_csrf" value={csrf} />
-              <label>
-                <span class="field-label">{t("cr.branch")}</span>
-                <select class="input" name="branch">
-                  {view.data.branches.map((branch) => (
-                    <option value={branch}>{branch}</option>
-                  ))}
-                </select>
-              </label>
-              <button class="btn-primary btn-inline" type="submit">
-                {t("cr.reviewProject")}
-              </button>
-            </form>
-          ) : (
-            <p class="t-small" style="color: var(--text)">
-              {canWrite ? t("cr.notConfigured") : t("cr.needsWrite")}
-            </p>
-          )}
-
-          <h3 class="t-h3" style="margin-top: 24px">{t("cr.pastReports")}</h3>
-          {view.data.reports.length === 0 ? (
-            <div class="state">
-              <p class="state-title">{t("cr.noReports")}</p>
-            </div>
-          ) : (
-            <ul class="cr-rows">
-              {view.data.reports.map((report) => (
-                <li>
-                  <div>
-                    <a class="name" href={`${base}/reports/${encodeURIComponent(report.id)}`}>
-                      {report.branch}
-                    </a>
-                    <div class="meta">{reportLine(report)}</div>
-                  </div>
-                  {report.status === "done" && (
-                    <ScaleStrip severities={(report.result?.findings ?? []).map((finding) => finding.severity)} variant="mini" />
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section class="cr-section">
-          <h2 class="t-h2">{t("cr.pullRequests")}</h2>
-          {view.data.pulls.length === 0 ? (
-            <div class="state">
-              <p class="state-title">{t("cr.noPullRequests")}</p>
-            </div>
-          ) : (
-            <ul class="cr-rows">
-              {view.data.pulls.map((pull) => {
-                const status = pullSummary(pull.lyzard)
-                const pullUrl = githubLink(pull.htmlUrl)
-                return (
-                  <li>
-                    <div>
-                      {pullUrl ? (
-                        <a class="name" href={pullUrl} rel="noopener noreferrer">
-                          #{pull.number} {pull.title}
-                        </a>
-                      ) : (
-                        <span class="name">
-                          #{pull.number} {pull.title}
-                        </span>
-                      )}
-                      <span class="tags">
-                        {pull.draft && <span class="tag">{t("cr.draft")}</span>}
-                        {status?.label && (
-                          <span class="tag" style="color: var(--text); border-color: var(--text)">
-                            {t(status.label)}
-                          </span>
-                        )}
-                        {status?.outdated && <span class="tag">{t("cr.pull.outdated")}</span>}
-                      </span>
-                      <div class="meta">
-                        {t("cr.by", { login: pull.author })}, <span class="cr-path">{pull.headRef}</span>
-                        {status && status.openFindings > 0 && (
-                          <>
-                            ,{" "}
-                            {status.openFindings === 1
-                              ? t("cr.pull.openFindings.one")
-                              : t("cr.pull.openFindings.other", { count: status.openFindings })}
-                          </>
-                        )}
-                        {status?.commentUrl && (
-                          <>
-                            {" · "}
-                            <a class="cr-link" href={status.commentUrl} rel="noopener noreferrer">
-                              {t("cr.pull.comment")} ↗
-                            </a>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    <div class="actions">
-                      {status && status.severities.length > 0 && <ScaleStrip severities={status.severities} variant="mini" />}
-                      {canWrite && csrf && (
-                        <form method="post" action={`${base}/pulls/${pull.number}/review`}>
-                          <input type="hidden" name="_csrf" value={csrf} />
-                          <button class="btn-ghost btn-sm btn-inline" type="submit">
-                            {t("cr.reviewPull")}
-                          </button>
-                        </form>
-                      )}
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </section>
-      </>
-    )
-  }
-</CodeReviewLayout>
+<BaseLayout title={`${names.owner}/${names.repo}`} noindex>
+  <CodeReviewRepositoryIsland
+    client:load
+    address={optionalAppSession(Astro.cookies)}
+    {...pageProps(Astro)}
+    owner={names.owner}
+    repo={names.repo}
+    signedIn={!!readToken(Astro.cookies)}
+    notice={parseNotice(Astro.url.searchParams.get("notice"))}
+    path={Astro.url.pathname}
+  />
+</BaseLayout>
