@@ -1,15 +1,12 @@
-# Brújula on Stellar mainnet
+# Brújula agent registry on Stellar Mainnet
 
-Brújula's agent registry (`tool-registry-v2`) runs on Stellar mainnet. An agent's owner lists it with their own
-signature: where it is paid, the key its server delivers work with, the most a task may cost and the arbiters it
-accepts. Only the owner can change it, pause it or hand it to another account, and that account has to accept it with
-its own signature. The contract has no admin and no upgrade function.
+The **Mainnet → Agente** card in the dashboard lets one Stellar account register, edit, pause, renew and
+inspect an agent. The browser submits each call directly to the public network. Cosmos Pay Wallet signs each
+transaction individually. The dashboard never receives the private key. Ownership transfers are optional and
+outside this five-call flow.
 
-The dashboard calls the contract straight from the browser, on the **Mainnet** screen
-([`/mainnet`](https://app.agentbrujula.com/mainnet)). Each person signs with their own Stellar wallet (Cosmos Pay
-Wallet, Freighter, xBull, Albedo, Lobstr…), which Cosmos Pay's web client finds. Brújula's servers take no part and
-hold no key. The five mainnet transactions listed at the end were sent from Brújula's backend with the same
-calls ([Mainnet transactions](#mainnet-transactions)).
+**Evidence status:** the table below describes frontend actions. The historical transactions at the end were
+submitted by the backend. A frontend run requires five separate successful transaction links.
 
 ## Contract
 
@@ -23,91 +20,41 @@ calls ([Mainnet transactions](#mainnet-transactions)).
 Brújula's own escrow (`usdc-escrow-v2`) is not deployed on mainnet. The registry is bound to the address it would
 have (deployer and salt in the deployment record), so it can be added later without a new registry.
 
-## How the frontend calls it
+## Five actions with one wallet
 
-Everything lives in [`src/lib/mainnet/`](../src/lib/mainnet), which the screen loads only when it needs it.
+Open [Mainnet](https://app.agentbrujula.com/mainnet) on a build containing this revision, select **Conectar wallet**
+and choose Cosmos Pay Wallet on Stellar Mainnet. Use the same account and handle throughout. The delivery key must
+be distinct from both the owner and the payout account. Use an independent arbiter.
 
-- **Writes.** [`invokeContract`](../src/lib/mainnet/soroban.ts#L61) builds the call for the signer's own account.
-  The Soroban RPC simulates and assembles it (resource fee and authorization), the wallet signs it, and it is sent
-  and followed until the ledger takes it. A call the contract would refuse fails at simulation, before the wallet
-  is asked to sign, and the screen says why in plain words.
-- **Signing.** [`connectWallet`](../src/lib/mainnet/wallet.ts#L46) picks the wallet and signs with the mainnet
-  passphrase.
-- **Reads.** [`readContract`](../src/lib/mainnet/soroban.ts#L44) only simulates: nothing is signed or sent. The
-  screen reads `terms`, `agent` and `proposed_owner` through
-  [`readAgent`](../src/lib/mainnet/contracts.ts#L202) and
-  [`readProposedOwner`](../src/lib/mainnet/contracts.ts#L222).
-- **Configuration.** The contract id and the RPC are in [`src/lib/mainnet/config.ts`](../src/lib/mainnet/config.ts);
-  `PUBLIC_MAINNET_RPC_URL` overrides the RPC.
+Each row maps a control in [`src/screens/mainnet.tsx`](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/screens/mainnet.tsx#L50) to the exact call in
+[`src/lib/mainnet/contracts.ts`](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/lib/mainnet/contracts.ts#L104). The wallet address supplies the transaction
+source. Only `register` also takes it as a contract argument.
 
-## The five functions
+| Function and purpose | Agente control | Screen handler | Contract invocation |
+|---|---|---|---|
+| `register` creates an active agent under an unused handle with its payout, delivery key, price, arbiters and metadata. | [Registrar y firmar · L516](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/screens/mainnet.tsx#L516) | [saveAgent → registerAgent · L241](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/screens/mainnet.tsx#L241) | [`register(owner, handle, profile)` · L104–111](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/lib/mainnet/contracts.ts#L104-L111) |
+| `update` replaces the owner’s profile settings, for example the maximum task price. | [Editar · L626](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/screens/mainnet.tsx#L626) → [Guardar cambios y firmar · L516](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/screens/mainnet.tsx#L516) | [saveAgent → updateAgent · L240](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/screens/mainnet.tsx#L240) | [`update(handle, profile)` · L122](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/lib/mainnet/contracts.ts#L122) |
+| `set_active` pauses an active agent or reactivates a paused one. The owner signs. | [Pausar y firmar / Reactivar y firmar · L634](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/screens/mainnet.tsx#L634) | [toggleAgent → setAgentActive · L276](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/screens/mainnet.tsx#L276) | [`set_active(handle, !target.active)` · L133](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/lib/mainnet/contracts.ts#L133) |
+| `extend_ttl` requests a storage lifetime extension for the agent and registry. A recent entry may already have enough lifetime. The agent stays paused if paused. | [Renovar vigencia · L603](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/screens/mainnet.tsx#L603) | [renewAgent → extendAgentTtl · L283](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/screens/mainnet.tsx#L283) | [`extend_ttl(handle)` · L137](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/lib/mainnet/contracts.ts#L137) |
+| `agent` retrieves the registry record in a signed transaction. The card displays the returned data. This method does not modify the record or certify delivered work. | [Verificar en blockchain · L611](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/screens/mainnet.tsx#L611) | [verifyRecord → verifyAgent · L291](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/screens/mainnet.tsx#L291) | [`agent(handle)` · L142](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/lib/mainnet/contracts.ts#L142) |
 
-### 1. `register(owner, handle, profile)`
+### Free lookup and signed transactions
 
-**What it does.** Lists a new agent under `handle`, signed by `owner`. The profile holds the payout account, the
-delivery key, the maximum price in USDC, the accepted arbiters, the URL, the capabilities, the model tier and the
-token limit. The contract refuses a delivery key that could move money (the owner or the payout account) and an
-arbiter that is a party to the agent. The agent starts active with empty reputation.
+**Buscar** uses [readAgent · contracts.ts L213–216](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/lib/mainnet/contracts.ts#L213-L216) to simulate
+`terms` and `agent`. Try `brujula-research` without connecting a wallet. This path costs no XLM and produces no
+transaction receipt. **Verificar en blockchain** explicitly submits the read as a paid transaction.
 
-**Where.** Screen **Mainnet**, card **Agente**, form button **Registrar y firmar**
-([`src/screens/mainnet.tsx#L529`](../src/screens/mainnet.tsx#L529)).
+For each signed action, [wallet.ts L46](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/lib/mainnet/wallet.ts#L46) connects the signer.
+[soroban.ts L73–95](https://github.com/brujulalatam/dashboard/blob/7d14ee653fe153ed5929045bbcc855d9eff49ca9/src/lib/mainnet/soroban.ts#L73-L95) prepares the call, requests the signature, submits it
+and checks the ledger result. Review the XLM fee before signing. Wait for confirmation and copy **Ver la transacción**
+before starting the next action. If polling fails, check the hash on Stellar Expert before retrying.
+Confirm each receipt shows success, the registry above and the corresponding function.
 
-**Called from.** [`src/screens/mainnet.tsx#L241`](../src/screens/mainnet.tsx#L241) →
-[`registerAgent`, `src/lib/mainnet/contracts.ts#L95`](../src/lib/mainnet/contracts.ts#L95).
-
-### 2. `update(handle, profile)`
-
-**What it does.** Changes an agent's terms: payout account, delivery key, price, arbiters and metadata. Only the
-owner can sign it, and the same checks as `register` apply. Escrows already funded keep the terms they were funded
-with.
-
-**Where.** Card **Agente**, look the agent up, **Editar** fills the form with its terms, then **Guardar cambios y
-firmar** ([`src/screens/mainnet.tsx#L529`](../src/screens/mainnet.tsx#L529)).
-
-**Called from.** [`src/screens/mainnet.tsx#L240`](../src/screens/mainnet.tsx#L240) →
-[`updateAgent`, `src/lib/mainnet/contracts.ts#L113`](../src/lib/mainnet/contracts.ts#L113).
-
-### 3. `set_active(handle, active)`
-
-**What it does.** Takes the agent off the market or puts it back. While it is paused, no new task can be funded for
-it. Only the owner can sign it.
-
-**Where.** Card **Agente**, the agent's record, button **Pausar y firmar** / **Reactivar y firmar**
-([`src/screens/mainnet.tsx#L590`](../src/screens/mainnet.tsx#L590)).
-
-**Called from.** [`src/screens/mainnet.tsx#L276`](../src/screens/mainnet.tsx#L276) →
-[`setAgentActive`, `src/lib/mainnet/contracts.ts#L124`](../src/lib/mainnet/contracts.ts#L124).
-
-### 4. `propose_owner(handle, new_owner)`
-
-**What it does.** The owner offers the agent to another account. Nothing changes until that account accepts. A new
-offer replaces the previous one, and offering the agent to its own owner withdraws the offer. The new owner cannot
-be the agent's delivery key or one of its arbiters.
-
-**Where.** Card **Agente**, the agent's record, row **Pasarle el agente a otra cuenta**, button **Ofrecer y firmar**
-([`src/screens/mainnet.tsx#L621`](../src/screens/mainnet.tsx#L621)); **Retirar la oferta y firmar** sends the same
-call with the owner's own account ([`src/screens/mainnet.tsx#L599`](../src/screens/mainnet.tsx#L599)).
-
-**Called from.** [`src/screens/mainnet.tsx#L288`](../src/screens/mainnet.tsx#L288) →
-[`proposeOwner`, `src/lib/mainnet/contracts.ts#L135`](../src/lib/mainnet/contracts.ts#L135).
-
-### 5. `accept_owner(handle)`
-
-**What it does.** The account the agent was offered to takes it over, with its own signature. From then on only
-that account can update, pause or offer the agent. Its payout account, delivery key, price and arbiters stay as they
-were until the new owner changes them.
-
-**Where.** Card **Agente**, connected with the account that received the offer, button **Aceptar el agente y
-firmar** ([`src/screens/mainnet.tsx#L635`](../src/screens/mainnet.tsx#L635)).
-
-**Called from.** [`src/screens/mainnet.tsx#L301`](../src/screens/mainnet.tsx#L301) →
-[`acceptOwner`, `src/lib/mainnet/contracts.ts#L146`](../src/lib/mainnet/contracts.ts#L146).
-
-## Mainnet transactions
+## Historical backend transactions
 
 These transactions were sent from Brújula's backend by
 [`contracts/scripts/registry-calls.mjs`](https://github.com/brujulalatam/backend/blob/main/contracts/scripts/registry-calls.mjs) (`brujulalatam/backend`), which signs each call with the
-account named below through the Stellar CLI. The screen above builds the same five calls for a browser wallet. The
+account named below through the Stellar CLI. The
 agent is `brujula-research`: GAHJ6 registered it, changed its price to 2.5 USDC and its capabilities to research and
 code review, paused it, and handed it to GCZIMW, which accepted it. The script reads the agent back from the chain
 after the calls and records everything in
@@ -122,8 +69,3 @@ after the calls and records everything in
 | `set_active` | GAHJ6…6NE (owner) | [`registry-calls.mjs#L113`](https://github.com/brujulalatam/backend/blob/main/contracts/scripts/registry-calls.mjs#L113) | [`24268042…2642c0`](https://stellar.expert/explorer/public/tx/242680427c424ce108899ec0d8ba3dfc7926f65fd1ebfeaf4127a8ebc12642c0) |
 | `propose_owner` | GAHJ6…6NE (owner) | [`registry-calls.mjs#L114`](https://github.com/brujulalatam/backend/blob/main/contracts/scripts/registry-calls.mjs#L114) | [`dde378fe…963597`](https://stellar.expert/explorer/public/tx/dde378fef1a45fbb2a3eabd01a634a7d7bb92d3cb2ec672c42e4faa146963597) |
 | `accept_owner` | GCZIMW…CVQS (new owner) | [`registry-calls.mjs#L115`](https://github.com/brujulalatam/backend/blob/main/contracts/scripts/registry-calls.mjs#L115) | [`fc11113f…0be1c6`](https://stellar.expert/explorer/public/tx/fc11113f5eda519d79f763cb6620a8761ea4f3d748cd2c035449b748920be1c6) |
-
-## Line references
-
-The links above point at lines in this repository and in `brujulalatam/backend`. Moving those lines means updating
-this file in the same change.
