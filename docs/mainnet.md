@@ -25,22 +25,47 @@ have (deployer and salt in the deployment record), so it can be added later with
 
 ## How the frontend calls it
 
-Everything lives in [`src/lib/mainnet/`](../src/lib/mainnet), which the screen loads only when it needs it.
+Everything lives in [`src/lib/mainnet/`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet), which the screen loads only when it needs it.
 
-- **Writes.** [`invokeContract`](../src/lib/mainnet/soroban.ts#L61) builds the call for the signer's own account.
+- **Writes.** [`invokeContract`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/soroban.ts#L61) builds the call for the signer's own account.
   The Soroban RPC simulates and assembles it (resource fee and authorization), the wallet signs it, and it is sent
   and followed until the ledger takes it. A call the contract would refuse fails at simulation, before the wallet
   is asked to sign, and the screen says why in plain words.
-- **Signing.** [`connectWallet`](../src/lib/mainnet/wallet.ts#L46) picks the wallet and signs with the mainnet
+- **Signing.** [`connectWallet`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/wallet.ts#L46) picks the wallet and signs with the mainnet
   passphrase.
-- **Reads.** [`readContract`](../src/lib/mainnet/soroban.ts#L44) only simulates: nothing is signed or sent. The
+- **Reads.** [`readContract`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/soroban.ts#L44) only simulates: nothing is signed or sent. The
   screen reads `terms`, `agent` and `proposed_owner` through
-  [`readAgent`](../src/lib/mainnet/contracts.ts#L202) and
-  [`readProposedOwner`](../src/lib/mainnet/contracts.ts#L222).
-- **Configuration.** The contract id and the RPC are in [`src/lib/mainnet/config.ts`](../src/lib/mainnet/config.ts);
+  [`readAgent`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/contracts.ts#L202) and
+  [`readProposedOwner`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/contracts.ts#L222).
+- **Configuration.** The contract id and the RPC are in [`src/lib/mainnet/config.ts`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/config.ts);
   `PUBLIC_MAINNET_RPC_URL` overrides the RPC.
 
 ## The five functions
+
+### Check the live registry without signing
+
+Open [Mainnet](https://app.agentbrujula.com/mainnet). In **Agente**, enter `brujula-research` in the
+lookup field next to **Buscar** and select **Buscar**. The result shows the current owner, status and
+maximum price. This lookup costs no XLM. It reads the current record without repeating any of the five writes.
+
+### From the screen to the contract
+
+The following links use dashboard revision `5b4fb2a`. In [`MainnetPage`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L55),
+`w.address` identifies the connected wallet and `w.sign` requests its signature. The last column shows the
+arguments passed to the registry in order. Only `register` also takes the signer's address as a contract argument.
+
+| Action in Agente | Event in `src/screens/mainnet.tsx` | Frontend function in the same file | Registry call in `src/lib/mainnet/contracts.ts` |
+|---|---|---|---|
+| Registrar y firmar | [`saveAgent` L491](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L491) | [`registerAgent` L241](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L241) | [`register(owner, handle, profile)` L102–109](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/contracts.ts#L102-L109) |
+| Editar → Guardar cambios y firmar | [`startEdit` L580](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L580) → [`saveAgent` L491](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L491) | [`updateAgent` L240](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L240) | [`update(handle, profile)` L120](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/contracts.ts#L120) |
+| Pausar / Reactivar | [`toggleAgent` L588](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L588) | [`setAgentActive` L276](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L276) | [`set_active(handle, !target.active)` L131](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/contracts.ts#L131) |
+| Ofrecer y firmar | [`offerAgent` L608](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L608) | [`proposeOwner` L288](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L288) | [`propose_owner(handle, newOwner)` L142](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/contracts.ts#L142) |
+| Aceptar el agente y firmar | [`acceptAgent` L633](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L633) | [`acceptOwner` L301](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L301) | [`accept_owner(handle)` L147](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/contracts.ts#L147) |
+
+All five calls use `MAINNET.registry`. In `src/lib/mainnet/soroban.ts`, [line 73](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/soroban.ts#L73)
+prepares the transaction, [lines 77–78](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/soroban.ts#L77-L78) request the wallet signature and
+submit the signed transaction, and [lines 84–95](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/soroban.ts#L84-L95) report the hash and
+check for ledger success. Each submitted transaction incurs a mainnet fee in XLM.
 
 ### 1. `register(owner, handle, profile)`
 
@@ -50,10 +75,10 @@ token limit. The contract refuses a delivery key that could move money (the owne
 arbiter that is a party to the agent. The agent starts active with empty reputation.
 
 **Where.** Screen **Mainnet**, card **Agente**, form button **Registrar y firmar**
-([`src/screens/mainnet.tsx#L529`](../src/screens/mainnet.tsx#L529)).
+([`src/screens/mainnet.tsx#L529`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L529)).
 
-**Called from.** [`src/screens/mainnet.tsx#L241`](../src/screens/mainnet.tsx#L241) →
-[`registerAgent`, `src/lib/mainnet/contracts.ts#L95`](../src/lib/mainnet/contracts.ts#L95).
+**Called from.** [`src/screens/mainnet.tsx#L241`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L241) →
+[`registerAgent`, `src/lib/mainnet/contracts.ts#L95`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/contracts.ts#L95).
 
 ### 2. `update(handle, profile)`
 
@@ -62,10 +87,10 @@ owner can sign it, and the same checks as `register` apply. Escrows already fund
 with.
 
 **Where.** Card **Agente**, look the agent up, **Editar** fills the form with its terms, then **Guardar cambios y
-firmar** ([`src/screens/mainnet.tsx#L529`](../src/screens/mainnet.tsx#L529)).
+firmar** ([`src/screens/mainnet.tsx#L529`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L529)).
 
-**Called from.** [`src/screens/mainnet.tsx#L240`](../src/screens/mainnet.tsx#L240) →
-[`updateAgent`, `src/lib/mainnet/contracts.ts#L113`](../src/lib/mainnet/contracts.ts#L113).
+**Called from.** [`src/screens/mainnet.tsx#L240`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L240) →
+[`updateAgent`, `src/lib/mainnet/contracts.ts#L113`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/contracts.ts#L113).
 
 ### 3. `set_active(handle, active)`
 
@@ -73,10 +98,10 @@ firmar** ([`src/screens/mainnet.tsx#L529`](../src/screens/mainnet.tsx#L529)).
 it. Only the owner can sign it.
 
 **Where.** Card **Agente**, the agent's record, button **Pausar y firmar** / **Reactivar y firmar**
-([`src/screens/mainnet.tsx#L590`](../src/screens/mainnet.tsx#L590)).
+([`src/screens/mainnet.tsx#L590`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L590)).
 
-**Called from.** [`src/screens/mainnet.tsx#L276`](../src/screens/mainnet.tsx#L276) →
-[`setAgentActive`, `src/lib/mainnet/contracts.ts#L124`](../src/lib/mainnet/contracts.ts#L124).
+**Called from.** [`src/screens/mainnet.tsx#L276`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L276) →
+[`setAgentActive`, `src/lib/mainnet/contracts.ts#L124`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/contracts.ts#L124).
 
 ### 4. `propose_owner(handle, new_owner)`
 
@@ -85,11 +110,11 @@ offer replaces the previous one, and offering the agent to its own owner withdra
 be the agent's delivery key or one of its arbiters.
 
 **Where.** Card **Agente**, the agent's record, row **Pasarle el agente a otra cuenta**, button **Ofrecer y firmar**
-([`src/screens/mainnet.tsx#L621`](../src/screens/mainnet.tsx#L621)); **Retirar la oferta y firmar** sends the same
-call with the owner's own account ([`src/screens/mainnet.tsx#L599`](../src/screens/mainnet.tsx#L599)).
+([`src/screens/mainnet.tsx#L621`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L621)); **Retirar la oferta y firmar** sends the same
+call with the owner's own account ([`src/screens/mainnet.tsx#L599`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L599)).
 
-**Called from.** [`src/screens/mainnet.tsx#L288`](../src/screens/mainnet.tsx#L288) →
-[`proposeOwner`, `src/lib/mainnet/contracts.ts#L135`](../src/lib/mainnet/contracts.ts#L135).
+**Called from.** [`src/screens/mainnet.tsx#L288`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L288) →
+[`proposeOwner`, `src/lib/mainnet/contracts.ts#L135`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/contracts.ts#L135).
 
 ### 5. `accept_owner(handle)`
 
@@ -98,10 +123,10 @@ that account can update, pause or offer the agent. Its payout account, delivery 
 were until the new owner changes them.
 
 **Where.** Card **Agente**, connected with the account that received the offer, button **Aceptar el agente y
-firmar** ([`src/screens/mainnet.tsx#L635`](../src/screens/mainnet.tsx#L635)).
+firmar** ([`src/screens/mainnet.tsx#L635`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L635)).
 
-**Called from.** [`src/screens/mainnet.tsx#L301`](../src/screens/mainnet.tsx#L301) →
-[`acceptOwner`, `src/lib/mainnet/contracts.ts#L146`](../src/lib/mainnet/contracts.ts#L146).
+**Called from.** [`src/screens/mainnet.tsx#L301`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/screens/mainnet.tsx#L301) →
+[`acceptOwner`, `src/lib/mainnet/contracts.ts#L146`](https://github.com/brujulalatam/dashboard/blob/5b4fb2a050e728f73859dfe4d7d04bd49b45549f/src/lib/mainnet/contracts.ts#L146).
 
 ## Mainnet transactions
 
@@ -125,5 +150,4 @@ after the calls and records everything in
 
 ## Line references
 
-The links above point at lines in this repository and in `brujulalatam/backend`. Moving those lines means updating
-this file in the same change.
+Dashboard source links are pinned to the reviewed revision. When changing this flow, update the revision and line numbers together. Backend links follow `brujulalatam/backend` on `main`.
