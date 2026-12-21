@@ -5,6 +5,7 @@
  * holds its fix.
  */
 
+import { codeBlocks, redactSecrets } from "@/lib/code-review-markdown"
 import type { FixOutcomeStatus, ReportFix } from "@/lib/code-review-types"
 
 export type FindingFixState =
@@ -25,6 +26,23 @@ export function coveredFindings(fixes: readonly ReportFix[]): Set<string> {
       fix.outcomes.filter((outcome) => outcome.status === "fixed").forEach((outcome) => covered.add(outcome.findingId))
   }
   return covered
+}
+
+/**
+ * A note Lyzard wrote with more than one paragraph (a diff to apply by hand, say) is shown as
+ * Markdown below the finding's state instead of inline next to it.
+ */
+export const isBlockNote = (note: string): boolean => note.includes("\n")
+
+/**
+ * The diff in a note's code block, for its copy button: the block exactly as the page shows it,
+ * through the same parser. Null when there is none, or when the note quotes something the page
+ * redacts: the copy would then either differ from what is shown or not apply.
+ */
+export function noteDiff(note: string): string | null {
+  if (redactSecrets(note) !== note) return null
+  const block = codeBlocks(note).find((candidate) => candidate.info === "diff")
+  return block ? `${block.code}\n` : null
 }
 
 /**

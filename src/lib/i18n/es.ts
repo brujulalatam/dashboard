@@ -1122,6 +1122,8 @@ export const es = {
   "cr.fix.outcome.human": "Para una persona",
   "cr.fix.outcome.not-a-problem": "No es un problema",
   "cr.fix.outcome.failed": "Sin cambios",
+  "cr.fix.copyDiff": "Copiar el cambio",
+  "cr.fix.copied": "Copiado",
   "cr.fixes.title": "Arreglos",
   "cr.fixes.all": "Todos los hallazgos abiertos ({count})",
   "cr.fixes.progress": "Arreglando, parte {part} de {parts}",
