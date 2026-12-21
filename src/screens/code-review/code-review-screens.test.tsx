@@ -222,6 +222,61 @@ describe("report", () => {
     expect(readOnly.container.querySelector("form[action$='/fixes']")).toBeNull()
   })
 
+  test("a finding left to a person offers its options and its prepared change to pick", async () => {
+    const options = [
+      { title: "Pin the images by `digest`", detail: "Exact; Dependabot updates them." },
+      { title: "Keep tags <b>bold</b>", detail: "" },
+    ]
+    const diff = "--- a/Dockerfile\n+++ b/Dockerfile\n@@ -1 +1 @@\n-FROM node:22 <x>\n+FROM node:22@sha256:abc"
+    const change = { diff, edits: [{ path: "Dockerfile", find: "FROM node:22", replace: "FROM node:22@sha256:abc" }] }
+    const fixes = [reportFix({ pull: null, outcomes: [{ findingId: "f1", status: "human", note: "A person decides.", options, change }] })]
+    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } }, "GET /repos": { body: REPOS } })
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+    const { container } = render(<CodeReviewReport {...props} />)
+
+    const second = await screen.findByRole("button", { name: es["cr.fix.options.pick"].replace("{number}", "2") })
+    const form = second.closest("form")!
+    expect(form.getAttribute("action")).toMatch(/\/reports\/r1\/fixes$/)
+    expect(Object.fromEntries(new FormData(form))).toEqual({ _csrf: "csrf-value", findingId: "f1", option: "2" })
+    expect(container.querySelector(".cr-fix-options")?.innerHTML).toContain("<code>digest</code>")
+    expect(container.innerHTML).not.toContain("<b>bold</b>")
+
+    // The diff is shown as it is, escaped, never through Markdown.
+    expect(container.querySelector(".cr-change pre code")?.textContent).toBe(`${diff}\n`)
+    expect(container.innerHTML).toContain("FROM node:22 &lt;x&gt;")
+    const apply = screen.getByRole("button", { name: es["cr.fix.change.apply"] })
+    expect(Object.fromEntries(new FormData(apply.closest("form")!))).toEqual({ _csrf: "csrf-value", findingId: "f1", apply: "1" })
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: es["cr.fix.copyDiff"] })))
+    expect(writeText).toHaveBeenCalledWith(`${diff}\n`)
+  })
+
+  test("without write access the options are listed to read and the change has no apply button", async () => {
+    const options = [{ title: "Pin by digest", detail: "Exact." }]
+    const change = { diff: "-a\n+b", edits: [{ path: "Dockerfile", find: "a", replace: "b" }] }
+    const fixes = [reportFix({ pull: null, outcomes: [{ findingId: "f1", status: "human", note: "A person decides.", options, change }] })]
+    useApi({
+      "GET /me": ME,
+      [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } },
+      "GET /repos": { body: { ...REPOS, repos: REPOS.repos.map((repo) => ({ ...repo, canWrite: false })) } },
+    })
+    const { container } = render(<CodeReviewReport {...props} />)
+    expect(await screen.findByText("Pin by digest")).toBeInTheDocument()
+    expect(container.querySelector("form[action$='/fixes']")).toBeNull()
+    expect(screen.queryByRole("button", { name: es["cr.fix.change.apply"] })).toBeNull()
+    expect(screen.getByRole("button", { name: es["cr.fix.copyDiff"] })).toBeInTheDocument()
+  })
+
+  test("a fix of a picked option says which one it applies", async () => {
+    const fixes = [
+      reportFix({ id: "x2", status: "running", pull: null, outcomes: [], findingIds: ["f1"], choice: { kind: "option", number: 2, title: "Pin by **tag**", detail: "" } }),
+    ]
+    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } }, "GET /repos": { body: REPOS } })
+    const { container } = render(<CodeReviewReport {...props} />)
+    expect(await screen.findByText(es["cr.fix.applyingOption"].replace("{number}", "2"), { exact: false })).toBeInTheDocument()
+    expect(container.innerHTML).toContain("Pin by <strong>tag</strong>")
+  })
+
   test("a missing report says so", async () => {
     useApi({ "GET /me": ME, [REPORT_PATH]: { status: 404, body: { error: "not-found" } }, "GET /repos": { body: REPOS } })
     render(<CodeReviewReport {...props} />)

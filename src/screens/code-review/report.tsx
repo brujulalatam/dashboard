@@ -38,10 +38,20 @@ import {
   stepKey,
   usd,
 } from "@/lib/code-review-format"
-import { coveredFindings, findingFixStates, fixProgress, isActiveFix, isBlockNote, noteDiff, outcomeCounts, reportFixProgress } from "@/lib/code-review-fixes"
+import {
+  coveredFindings,
+  findingFixStates,
+  fixProgress,
+  isActiveFix,
+  isBlockNote,
+  noteDiff,
+  outcomeCounts,
+  preparedDiff,
+  reportFixProgress,
+} from "@/lib/code-review-fixes"
 import { inlineMarkdown, markdown } from "@/lib/code-review-markdown"
 import { repoPath, withNotice, type Notice } from "@/lib/code-review-paths"
-import type { FixOutcomeStatus, ProjectReport, ReportFix, ReportResponse, WebUser } from "@/lib/code-review-types"
+import type { FixOption, FixOutcomeStatus, PreparedChange, ProjectReport, ReportFix, ReportResponse, WebUser } from "@/lib/code-review-types"
 import { useI18n } from "@/lib/i18n"
 import { useRouter } from "@/lib/navigation"
 import { useLoad } from "@/screens/code-review/use-load"
@@ -63,13 +73,11 @@ export type CodeReviewReportProps = {
 
 type Loaded = { user: WebUser; csrf: string | null; data: ReportResponse; canWrite: boolean }
 
-/** A note with paragraphs or a diff to apply by hand, and a button that copies the diff. */
-function FixNote({ note }: { note: string }) {
+/** Copies a diff; says so only once the browser took it. */
+function CopyDiffButton({ diff }: { diff: string }) {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
-  const diff = noteDiff(note)
   async function copy() {
-    if (!diff) return
     try {
       await navigator.clipboard.writeText(diff)
       setCopied(true)
@@ -79,13 +87,101 @@ function FixNote({ note }: { note: string }) {
     }
   }
   return (
+    <button className="btn-ghost btn-sm btn-inline" type="button" onClick={copy}>
+      {copied ? t("cr.fix.copied") : t("cr.fix.copyDiff")}
+    </button>
+  )
+}
+
+/** A note with paragraphs or a diff to apply by hand, and a button that copies the diff. */
+function FixNote({ note }: { note: string }) {
+  const diff = noteDiff(note)
+  return (
     <div className="cr-fix-note">
       <Html className="cr-md" html={markdown(note)} />
-      {diff && (
-        <button className="btn-ghost btn-sm btn-inline" type="button" onClick={copy}>
-          {copied ? t("cr.fix.copied") : t("cr.fix.copyDiff")}
-        </button>
-      )}
+      {diff && <CopyDiffButton diff={diff} />}
+    </div>
+  )
+}
+
+/** Where a pick for one finding is posted: the fixes route, with the finding and what was picked. */
+type PickForm = { action: string; csrf: string; findingId: string }
+
+/**
+ * Up to three ways to resolve a finding left to a person. With write access each one is a control:
+ * picking it asks Lyzard to fix the finding that way. Otherwise they are listed to read.
+ */
+function FixOptions({ options, form }: { options: FixOption[]; form: PickForm | null }) {
+  const { t } = useI18n()
+  const body = (option: FixOption) => (
+    <span className="text">
+      <Html as="span" className="title" html={inlineMarkdown(option.title)} />
+      {option.detail && <Html as="span" className="detail" html={inlineMarkdown(option.detail)} />}
+    </span>
+  )
+  return (
+    <div className="cr-fix-options">
+      <p className="head">{t("cr.fix.options.title")}</p>
+      <ol>
+        {options.map((option, index) => (
+          <li key={index}>
+            {form ? (
+              <form method="post" action={form.action}>
+                <input type="hidden" name="_csrf" value={form.csrf} />
+                <input type="hidden" name="findingId" value={form.findingId} />
+                <input type="hidden" name="option" value={index + 1} />
+                <button className="cr-option" type="submit" aria-label={t("cr.fix.options.pick", { number: index + 1 })}>
+                  <span className="box" aria-hidden="true" />
+                  {body(option)}
+                </button>
+              </form>
+            ) : (
+              <div className="cr-option is-static">
+                <span className="number" aria-hidden="true">
+                  {index + 1}
+                </span>
+                {body(option)}
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      {form && <p className="hint">{t("cr.fix.options.hint")}</p>}
+    </div>
+  )
+}
+
+/**
+ * A change to files CI runs that Lyzard wrote but did not commit: the diff as it is (never through
+ * Markdown), a button that copies it and, with write access, one that commits exactly these edits.
+ * A diff quoting something the page would redact is not shown at all.
+ */
+function PreparedChangeBlock({ change, form }: { change: PreparedChange; form: PickForm | null }) {
+  const { t } = useI18n()
+  const diff = preparedDiff(change)
+  if (!diff) return null
+  return (
+    <div className="cr-fix-note cr-change">
+      <p className="head">{t("cr.fix.change.title")}</p>
+      <p className="hint">{t("cr.fix.change.hint")}</p>
+      <div className="cr-md">
+        <pre>
+          <code>{diff}</code>
+        </pre>
+      </div>
+      <div className="actions">
+        <CopyDiffButton diff={diff} />
+        {form && (
+          <form method="post" action={form.action}>
+            <input type="hidden" name="_csrf" value={form.csrf} />
+            <input type="hidden" name="findingId" value={form.findingId} />
+            <input type="hidden" name="apply" value="1" />
+            <button className="btn-primary btn-sm btn-inline" type="submit">
+              {t("cr.fix.change.apply")}
+            </button>
+          </form>
+        )}
+      </div>
     </div>
   )
 }
@@ -411,6 +507,9 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
                     const pullUrl = pull ? githubLink(pull.url) : null
                     const note = fixState?.kind === "fixed" || fixState?.kind === "outcome" ? fixState.note : ""
                     const sendable = canFix && !covered.has(finding.id)
+                    const pickForm = sendable && csrf ? { action: fixAction, csrf, findingId: finding.id } : null
+                    const options = fixState?.kind === "outcome" ? fixState.options : []
+                    const change = fixState?.kind === "outcome" ? fixState.change : null
                     const category = categoryKey(finding.category)
                     return (
                       <div className="cr-finding" id={`finding-${finding.id}`} key={finding.id}>
@@ -440,6 +539,13 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
                           <div className="fix">
                             <div className="fix-state">
                               {fixState?.kind === "fixing" && <span className="tag cr-live">{t("cr.fix.fixing")}</span>}
+                              {fixState?.kind === "fixing" && fixState.choice?.kind === "option" && (
+                                <span className="note">
+                                  {t("cr.fix.applyingOption", { number: fixState.choice.number })}{" "}
+                                  <Html as="span" html={inlineMarkdown(fixState.choice.title)} />
+                                </span>
+                              )}
+                              {fixState?.kind === "fixing" && fixState.choice?.kind === "apply" && <span className="note">{t("cr.fix.applyingChange")}</span>}
                               {fixState?.kind === "fixed" &&
                                 (pull ? (
                                   pullUrl ? (
@@ -469,6 +575,8 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
                           </div>
                         )}
                         {note && isBlockNote(note) && <FixNote note={note} />}
+                        {options.length > 0 && <FixOptions options={options} form={pickForm} />}
+                        {change && <PreparedChangeBlock change={change} form={pickForm} />}
                       </div>
                     )
                   })}

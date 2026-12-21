@@ -56,7 +56,11 @@ describe("createCodeReviewApi", () => {
 
     expect((await client.requestFix("o", "r", "r1", "f1")).fix.id).toBe("x1")
     await client.requestFix("o", "r", "r1")
-    expect(api.calls.map((call) => call.body)).toEqual([{ findingId: "f1" }, {}])
+    await client.requestFix("o", "r", "r1", "f1", { option: 2 })
+    await client.requestFix("o", "r", "r1", "f1", { apply: true })
+    // A pick needs a finding: without one it is every open finding, as before.
+    await client.requestFix("o", "r", "r1", undefined, { option: 1 })
+    expect(api.calls.map((call) => call.body)).toEqual([{ findingId: "f1" }, {}, { findingId: "f1", option: 2 }, { findingId: "f1", apply: true }, {}])
   })
 
   test("a refusal carries the status and the API's code", async () => {

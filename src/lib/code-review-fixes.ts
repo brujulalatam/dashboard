@@ -6,13 +6,17 @@
  */
 
 import { codeBlocks, redactSecrets } from "@/lib/code-review-markdown"
-import type { FixOutcomeStatus, ReportFix } from "@/lib/code-review-types"
+import type { FixOption, FixOutcome, FixOutcomeStatus, PreparedChange, ReportFix } from "@/lib/code-review-types"
+
+/** What the running fix of a finding was asked to do, when a person picked something. */
+export type ChoiceSummary = { kind: "option"; number: number; title: string } | { kind: "apply" }
 
 export type FindingFixState =
-  | { kind: "fixing" }
+  | { kind: "fixing"; choice: ChoiceSummary | null }
   /** `pull` is null while the fix that fixed it is still running: its pull request opens at the end. */
   | { kind: "fixed"; pull: { number: number; url: string } | null; note: string }
-  | { kind: "outcome"; status: FixOutcomeStatus; note: string }
+  /** `options` and `change` only for a finding left to a person (`human`); empty and null otherwise. */
+  | { kind: "outcome"; status: FixOutcomeStatus; note: string; options: FixOption[]; change: PreparedChange | null }
   | { kind: "error"; error: string | null }
 
 export const isActiveFix = (fix: ReportFix): boolean => fix.status === "queued" || fix.status === "running"
@@ -45,6 +49,30 @@ export function noteDiff(note: string): string | null {
   return block ? `${block.code}\n` : null
 }
 
+/** The choice of a fix, without what the page does not show while it runs. */
+function choiceSummary(fix: ReportFix): ChoiceSummary | null {
+  const choice = fix.choice
+  if (!choice) return null
+  return choice.kind === "option" ? { kind: "option", number: choice.number, title: choice.title } : { kind: "apply" }
+}
+
+/** An outcome as the page shows it: a person's options and prepared change only when it was left to them. */
+function outcomeState(outcome: FixOutcome): FindingFixState {
+  const human = outcome.status === "human"
+  const options = human ? (outcome.options ?? []).filter((option) => option.title.trim() !== "").slice(0, 3) : []
+  const change = human && outcome.change && outcome.change.diff.trim() !== "" && outcome.change.edits.length > 0 ? outcome.change : null
+  return { kind: "outcome", status: outcome.status, note: outcome.note, options, change }
+}
+
+/**
+ * The diff of a prepared change, for the page to show and copy as it is. Null when it quotes
+ * something the page would redact: a redacted diff would not apply, and the raw one would bypass it.
+ */
+export function preparedDiff(change: PreparedChange): string | null {
+  const diff = change.diff.endsWith("\n") ? change.diff : `${change.diff}\n`
+  return redactSecrets(diff) === diff ? diff : null
+}
+
 /**
  * Each finding's state: being fixed, fixed in a pull request, or what the
  * newest finished fix said about it. Findings no fix has touched are absent.
@@ -58,9 +86,9 @@ export function findingFixStates(fixes: readonly ReportFix[]): Map<string, Findi
     for (const id of fix.findingIds) {
       if (states.has(id)) continue
       const outcome = fix.outcomes.find((item) => item.findingId === id)
-      if (!outcome) states.set(id, { kind: "fixing" })
+      if (!outcome) states.set(id, { kind: "fixing", choice: choiceSummary(fix) })
       else if (outcome.status === "fixed") states.set(id, { kind: "fixed", pull: null, note: outcome.note })
-      else states.set(id, { kind: "outcome", status: outcome.status, note: outcome.note })
+      else states.set(id, outcomeState(outcome))
     }
   }
   for (const fix of fixes) {
@@ -79,7 +107,7 @@ export function findingFixStates(fixes: readonly ReportFix[]): Map<string, Findi
         continue
       }
       const outcome = fix.outcomes.find((item) => item.findingId === id)
-      if (outcome) states.set(id, { kind: "outcome", status: outcome.status, note: outcome.note })
+      if (outcome) states.set(id, outcomeState(outcome))
     }
   }
   return states
