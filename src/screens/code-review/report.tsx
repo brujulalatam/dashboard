@@ -102,7 +102,8 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
       const data = await codeReviewData.report(owner, repo, id, signal)
       setState((previous) => (previous.status === "ready" ? { status: "ready", data: { ...previous.data, data } } : previous))
     } catch (error) {
-      if (error instanceof CodeReviewLoadError && error.unauthorized) setState({ status: "error", error })
+      // A dead session, or a report this person can no longer open: stop and show it.
+      if (error instanceof CodeReviewLoadError && (error.unauthorized || error.notFound)) setState({ status: "error", error })
       // Anything else: keep what is on screen and try again on the next read.
     }
   }
