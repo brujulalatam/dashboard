@@ -10,6 +10,7 @@
 
 import type {
   Language,
+  ReportFix,
   ReportResponse,
   RepositoryView,
   ReposResponse,
@@ -149,6 +150,19 @@ export function createCodeReviewApi(options: CodeReviewApiOptions) {
 
     report: (owner: string, repo: string, id: string) =>
       request<ReportResponse>("GET", `/repos/${segment(owner)}/${segment(repo)}/reports/${segment(id)}`),
+
+    /**
+     * Send one finding of a finished report to be fixed, or, without
+     * `findingId`, every finding not fixed or being fixed yet. A finding
+     * already being fixed returns that fix. Refusals: 409 `nothing-to-fix`,
+     * 409 `report-not-done`, 404 `unknown-finding`, 403 `no-write`.
+     */
+    requestFix: (owner: string, repo: string, reportId: string, findingId?: string) =>
+      request<{ fix: ReportFix }>(
+        "POST",
+        `/repos/${segment(owner)}/${segment(repo)}/reports/${segment(reportId)}/fixes`,
+        findingId ? { findingId } : {},
+      ),
   }
 }
 

@@ -10,6 +10,7 @@ import * as Start from "@/pages/code-review/auth/start"
 import * as Logout from "@/pages/code-review/logout"
 import * as Projects from "@/pages/code-review/[owner]/[repo]/projects"
 import * as Review from "@/pages/code-review/[owner]/[repo]/pulls/[number]/review"
+import * as Fixes from "@/pages/code-review/[owner]/[repo]/reports/[id]/fixes"
 import { CODE_REVIEW_COOKIE, NONCE_COOKIE, csrfToken } from "@/lib/code-review-session"
 import { astroContainer, dashboardRequest, setCookies } from "@/test/astro-container"
 import { USER, apiFetch } from "@/test/code-review-fixtures"
@@ -225,6 +226,60 @@ describe("POST /code-review/[owner]/[repo]/projects", () => {
     const api = useApi({})
     const response = await call(Projects, post({ branch: " " }), params)
     expect(response.headers.get("location")).toBe("/code-review/brujulalatam/dashboard?notice=invalid-branch")
+    expect(api.calls).toHaveLength(0)
+  })
+})
+
+describe("POST /code-review/[owner]/[repo]/reports/[id]/fixes", () => {
+  const params = { owner: "brujulalatam", repo: "dashboard", id: "r1" }
+  const report = "/code-review/brujulalatam/dashboard/reports/r1"
+  const post = (form: Record<string, string>, headers: Record<string, string> = SAME_ORIGIN) =>
+    dashboardRequest(`${report}/fixes`, {
+      method: "POST",
+      cookies: { [CODE_REVIEW_COOKIE]: TOKEN },
+      form: { _csrf: csrfToken(TOKEN, SECRET)!, ...form },
+      headers,
+    })
+  const useFixesApi = (answer: { status: number; body: unknown }) => useApi({ "POST /repos/brujulalatam/dashboard/reports/r1/fixes": answer })
+
+  test("sends one finding and goes back to it", async () => {
+    const api = useFixesApi({ status: 202, body: { fix: { id: "x1" } } })
+    const response = await call(Fixes, post({ findingId: "f1" }), params)
+
+    expect(response.status).toBe(303)
+    expect(response.headers.get("location")).toBe(`${report}?notice=fix-started#finding-f1`)
+    expect(api.calls[0].body).toEqual({ findingId: "f1" })
+  })
+
+  test("without a finding it sends every open one", async () => {
+    const api = useFixesApi({ status: 202, body: { fix: { id: "x2" } } })
+    const response = await call(Fixes, post({}), params)
+    expect(response.headers.get("location")).toBe(`${report}?notice=fix-started#fixes`)
+    expect(api.calls[0].body).toEqual({})
+  })
+
+  test("nothing left to fix, or a finding the report does not have, comes back with its notice", async () => {
+    useFixesApi({ status: 409, body: { error: "nothing-to-fix" } })
+    expect((await call(Fixes, post({}), params)).headers.get("location")).toBe(`${report}?notice=nothing-to-fix`)
+
+    useFixesApi({ status: 404, body: { error: "unknown-finding" } })
+    expect((await call(Fixes, post({ findingId: "zz" }), params)).headers.get("location")).toBe(`${report}?notice=fix-unavailable`)
+
+    useFixesApi({ status: 409, body: { error: "report-not-done" } })
+    expect((await call(Fixes, post({}), params)).headers.get("location")).toBe(`${report}?notice=fix-unavailable`)
+  })
+
+  test("no write access comes back with its notice", async () => {
+    useFixesApi({ status: 403, body: { error: "no-write" } })
+    expect((await call(Fixes, post({ findingId: "f1" }), params)).headers.get("location")).toBe(`${report}?notice=no-write`)
+  })
+
+  test("a cross-site post or a malformed finding never reaches the API", async () => {
+    const api = useApi({})
+    const crossSite = await call(Fixes, post({ findingId: "f1" }, { origin: "https://evil.example" }), params)
+    expect(crossSite.headers.get("location")).toBe(`${report}?notice=forbidden`)
+    const malformed = await call(Fixes, post({ findingId: "../x y" }), params)
+    expect(malformed.headers.get("location")).toBe(`${report}?notice=fix-unavailable`)
     expect(api.calls).toHaveLength(0)
   })
 })

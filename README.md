@@ -160,7 +160,10 @@ Renamed from the Next app: `NEXT_PUBLIC_API_URL` (mcp-meta) is `PUBLIC_MCP_META_
   (`src/lib/code-review-api.ts`, shapes in `src/lib/code-review-types.ts`, mirrored from the backend's
   `libs/code-review/src/types.ts`). Form posts carry a CSRF token bound to the session and are checked for origin
   (Astro's `security.checkOrigin` plus `isSameOrigin`). A 401 from the API drops the cookie. Project reports are
-  written in the dashboard's language, and one runs per repository at a time.
+  written in the dashboard's language, and one runs per repository at a time. People with write access send a
+  finished report's findings to be fixed, one at a time or every open one at once
+  (`/code-review/<owner>/<repo>/reports/<id>/fixes`); Lyzard opens a pull request with the fixes, and the report
+  page shows where each finding stands (`src/lib/code-review-fixes.ts`) and refreshes while a fix runs.
 - **From the landing.** The landing links to `/agentes?prompt=…&chip=…`; the catalogue shows the request,
   opens the chip's group, keeps it in `sessionStorage` (`brujula:pedido`) and takes it out of the URL; the hire
   form or the PM starts with it written. The language is the `lang` cookie, shared with the landing on

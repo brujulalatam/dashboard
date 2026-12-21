@@ -171,6 +171,9 @@ export function safeReturnTo(path: string | null | undefined, fallback = "/code-
  */
 export const NOTICES = [
   "review-started",
+  "fix-started",
+  "nothing-to-fix",
+  "fix-unavailable",
   "project-running",
   "no-write",
   "signed-out",
@@ -190,6 +193,7 @@ export type Notice = (typeof NOTICES)[number]
 /** Notices that report a problem rather than a result. */
 export const WARNING_NOTICES: ReadonlySet<Notice> = new Set<Notice>([
   "no-write",
+  "fix-unavailable",
   "sign-in-failed",
   "session-ended",
   "not-found",

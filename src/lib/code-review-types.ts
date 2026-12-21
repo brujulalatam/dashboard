@@ -183,9 +183,47 @@ export interface TicketResponse {
   user: WebUser
 }
 
+export type FixStatus = "queued" | "running" | "done" | "failed"
+
+/** What a fix did with one finding. */
+export type FixOutcomeStatus = "fixed" | "human" | "not-a-problem" | "failed"
+
+export interface FixOutcome {
+  findingId: string
+  status: FixOutcomeStatus
+  /** Model text (or Lyzard's own reason): render as escaped Markdown. */
+  note: string
+}
+
+/**
+ * A request to fix findings of a finished report: Lyzard changes the code
+ * on a new branch and opens one pull request against the report's branch.
+ */
+export interface ReportFix {
+  id: string
+  reportId: string
+  owner: string
+  repo: string
+  /** `finding`: one finding; `all`: every finding not fixed or being fixed yet. */
+  scope: "finding" | "all"
+  findingIds: string[]
+  status: FixStatus
+  requestedBy: string
+  language: Language
+  createdAt: string
+  finishedAt: string | null
+  error: string | null
+  progress: { part: number; parts: number } | null
+  pull: { number: number; url: string; branch: string } | null
+  outcomes: FixOutcome[]
+  usage: Usage | null
+}
+
 export interface ReportResponse {
   report: ProjectReport
   anchor: AnchorCheck
+  /** Fixes asked for from this report, newest first (absent from APIs older than fixes). */
+  fixes?: ReportFix[]
 }
 
 export interface StartProjectResponse {

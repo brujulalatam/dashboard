@@ -11,7 +11,7 @@ import ReportPage from "@/pages/code-review/[owner]/[repo]/reports/[id].astro"
 import { CODE_REVIEW_COOKIE, csrfToken } from "@/lib/code-review-session"
 import { es } from "@/lib/i18n/es"
 import { astroContainer, dashboardRequest, setCookies } from "@/test/astro-container"
-import { REPOS, USER, apiFetch, pullStatus, report, repositoryView } from "@/test/code-review-fixtures"
+import { REPOS, USER, apiFetch, pullStatus, report, reportFix, repositoryView } from "@/test/code-review-fixtures"
 
 const SECRET = "s".repeat(40)
 const TOKEN = "session-token"
@@ -211,6 +211,77 @@ describe("/code-review/[owner]/[repo]/reports/[id]", () => {
     })
     const { html } = await render(ReportPage, path, { cookies: SIGNED_IN, params })
     expect(html).toContain(es["cr.anchor.mismatch"])
+  })
+
+  test("someone who can write sends findings to be fixed, one by one or all at once", async () => {
+    useApi({
+      "GET /me": { body: { user: USER } },
+      "GET /repos/brujulalatam/dashboard/reports/r1": { body: { report: report(), anchor: "verified", fixes: [] } },
+      "GET /repos": { body: REPOS },
+    })
+    const { html } = await render(ReportPage, path, { cookies: SIGNED_IN, params })
+
+    expect(html).toContain('action="/code-review/brujulalatam/dashboard/reports/r1/fixes"')
+    expect(html).toContain('name="findingId" value="f1"')
+    expect(html).toContain('name="findingId" value="f2"')
+    expect(html).toContain(es["cr.fix.all"].replace("{count}", "2"))
+    expect(html).toContain('id="finding-f1"')
+    expect(html).not.toContain('http-equiv="refresh"')
+  })
+
+  test("each finding shows its fix: a pull request, a note for a person, or one being fixed", async () => {
+    const fixes = [
+      reportFix({ id: "x2", findingIds: ["f2"], status: "running", pull: null, outcomes: [], progress: null }),
+      reportFix({
+        id: "x1",
+        scope: "all",
+        findingIds: ["f1"],
+        outcomes: [{ findingId: "f1", status: "fixed", note: "Uses `timingSafeEqual` <script>alert(2)</script>" }],
+      }),
+    ]
+    useApi({
+      "GET /me": { body: { user: USER } },
+      "GET /repos/brujulalatam/dashboard/reports/r1": { body: { report: report(), anchor: "verified", fixes } },
+      "GET /repos": { body: REPOS },
+    })
+    const { html } = await render(ReportPage, path, { cookies: SIGNED_IN, params })
+
+    expect(html).toContain('href="https://github.com/brujulalatam/dashboard/pull/31"')
+    expect(html).toContain(es["cr.fix.fixedIn"].replace("{number}", "31"))
+    expect(html).toContain("<code>timingSafeEqual</code>")
+    expect(html).not.toContain("<script>alert(2)</script>")
+    expect(html).toContain(es["cr.fix.fixing"])
+    expect(html).toContain(es["cr.fixes.title"])
+    expect(html).toContain(es["cr.fixes.all"].replace("{count}", "1"))
+    // Both findings are covered: no buttons, and the page refreshes while the fix runs.
+    expect(html).not.toContain('name="findingId"')
+    expect(html).not.toContain(es["cr.fix.all"].replace("{count}", "0"))
+    expect(html).toMatch(/http-equiv="refresh" content="15"/)
+    expect(html).not.toMatch(/claude|anthropic|sonnet/i)
+  })
+
+  test("a finding left to a person can be sent again; without write access there are no buttons", async () => {
+    const fixes = [reportFix({ pull: null, outcomes: [{ findingId: "f1", status: "human", note: "Pick the retention policy." }] })]
+    useApi({
+      "GET /me": { body: { user: USER } },
+      "GET /repos/brujulalatam/dashboard/reports/r1": { body: { report: report(), anchor: "verified", fixes } },
+      "GET /repos": { body: REPOS },
+    })
+    const { html } = await render(ReportPage, path, { cookies: SIGNED_IN, params })
+    expect(html).toContain(es["cr.fix.outcome.human"])
+    expect(html).toContain("Pick the retention policy.")
+    expect(html).toContain(es["cr.fixes.noPull"])
+    expect(html).toContain('name="findingId" value="f1"')
+    expect(html).toContain(es["cr.tryAgain"])
+
+    useApi({
+      "GET /me": { body: { user: USER } },
+      "GET /repos/brujulalatam/dashboard/reports/r1": { body: { report: report(), anchor: "verified", fixes } },
+      "GET /repos": { body: { ...REPOS, repos: REPOS.repos.map((repo) => ({ ...repo, canWrite: false })) } },
+    })
+    const readOnly = await render(ReportPage, path, { cookies: SIGNED_IN, params })
+    expect(readOnly.html).toContain("Pick the retention policy.")
+    expect(readOnly.html).not.toContain("/fixes\"")
   })
 
   test("a missing report is a 404", async () => {

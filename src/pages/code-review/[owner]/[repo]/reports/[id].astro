@@ -3,7 +3,9 @@
  * A project report: findings by severity and the scale strip, or the
  * progress of one still being written (the page refreshes on its own), and
  * whether the report matches its record on Stellar, with the transaction and
- * the contract on stellar.expert.
+ * the contract on stellar.expert. People with write access send findings to
+ * be fixed, one by one or all at once; each finding shows where its fix
+ * stands, and the page refreshes while a fix is running.
  */
 import CodeReviewLayout from "@/layouts/CodeReviewLayout.astro"
 import GitHubAccount from "@/components/code-review/GitHubAccount.astro"
@@ -19,12 +21,14 @@ import {
   compact,
   findingUrl,
   formatDate,
+  githubLink,
   groupBySeverity,
   severityCounts,
   shortId,
   stepKey,
   usd,
 } from "@/lib/code-review-format"
+import { coveredFindings, findingFixStates, isActiveFix, outcomeCounts } from "@/lib/code-review-fixes"
 import { inlineMarkdown, markdown } from "@/lib/code-review-markdown"
 import {
   apiFor,
@@ -38,12 +42,15 @@ import {
   withNotice,
   type Notice as NoticeKey,
 } from "@/lib/code-review-session"
-import type { ProjectReport, ReportResponse, WebUser } from "@/lib/code-review-types"
+import type { FixOutcomeStatus, ProjectReport, ReportFix, ReportResponse, WebUser } from "@/lib/code-review-types"
 import { translator } from "@/lib/i18n/translate"
 import { requestLang } from "@/lib/page"
 
 /** Seconds between refreshes while the report is queued or running (Lyzard's pace). */
 const REFRESH_SECONDS = 6
+/** Seconds between refreshes while a fix runs: fixes take minutes, and the person may be reading. */
+const FIX_REFRESH_SECONDS = 15
+const OUTCOME_ORDER: FixOutcomeStatus[] = ["fixed", "human", "not-a-problem", "failed"]
 
 const names = repoParams(Astro.params)
 const id = Astro.params.id ?? ""
@@ -66,11 +73,11 @@ if (token) {
   const api = apiFor(token)
   try {
     const [user, data] = await Promise.all([api.me(), api.report(names.owner, names.repo, id)])
-    // Only a failed report offers "try again", which needs write access; the
-    // repository list says who has it, so it is asked only then.
+    // "Try again" on a failed report and the fix buttons need write access;
+    // the repository list says who has it, so it is asked only then.
     let canWrite = false
     const settled = data.report.status === "done" || data.report.status === "failed"
-    if (settled && (data.report.status === "failed" || !data.report.result)) {
+    if (settled && (data.report.status === "failed" || !data.report.result || data.report.result.findings.length > 0)) {
       try {
         const { repos } = await api.repos()
         canWrite = repos.some(
@@ -80,7 +87,7 @@ if (token) {
             repo.canWrite,
         )
       } catch {
-        // Without the list the report still shows; only "try again" is left out.
+        // Without the list the report still shows; only the actions are left out.
       }
     }
     view = { kind: "ready", user, data, canWrite }
@@ -124,12 +131,34 @@ const meta = report
     : t("cr.reportMeta", { branch: report.branch, date: formatDate(report.createdAt, lang), login: report.requestedBy })
   : ""
 
+const fixes: ReportFix[] = view.kind === "ready" ? (view.data.fixes ?? []) : []
+const fixStates = findingFixStates(fixes)
+const covered = coveredFindings(fixes)
+const fixing = fixes.some(isActiveFix)
+const canFix = view.kind === "ready" && view.canWrite && !!csrf && !!result
+const openFindings = result ? result.findings.filter((finding) => !covered.has(finding.id)).length : 0
+const fixAction = `${base}/reports/${encodeURIComponent(id)}/fixes`
+const findingTitles = new Map((report?.result?.findings ?? []).map((finding) => [finding.id, finding.title]))
+
+function fixStatusText(fix: ReportFix): string {
+  if (fix.status === "queued") return t("cr.status.queued")
+  if (fix.status === "running") return fix.progress && fix.progress.parts > 1 ? t("cr.fixes.progress", fix.progress) : t("cr.fix.fixing")
+  if (fix.status === "failed") return t("cr.fix.error")
+  const counts = outcomeCounts(fix)
+  return OUTCOME_ORDER.filter((status) => counts[status] > 0)
+    .map((status) => `${t(`cr.fix.outcome.${status}`)}: ${counts[status]}`)
+    .join(" · ")
+}
+
 const findingsLabel = (count: number) => (count === 1 ? t("cr.findings.one") : t("cr.findings.other", { count }))
 const txUrl = report?.anchor ? anchorTxUrl(report.anchor) : null
 const contractUrl = report?.anchor ? anchorContractUrl(report.anchor) : null
 ---
 
-<CodeReviewLayout title={t("cr.reportTitle")} refreshSeconds={inProgress ? REFRESH_SECONDS : undefined}>
+<CodeReviewLayout
+  title={t("cr.reportTitle")}
+  refreshSeconds={inProgress ? REFRESH_SECONDS : fixing ? FIX_REFRESH_SECONDS : undefined}
+>
   <header class="cr-head">
     <div>
       <nav class="cr-crumbs" aria-label={t("cr.kicker")}>
@@ -236,8 +265,61 @@ const contractUrl = report?.anchor ? anchorContractUrl(report.anchor) : null
           </section>
         )}
 
+        {fixes.length > 0 && (
+          <section class="cr-section" id="fixes">
+            <h2 class="t-h2">{t("cr.fixes.title")}</h2>
+            <ul class="cr-rows">
+              {fixes.map((fix) => {
+                const pullUrl = fix.pull ? githubLink(fix.pull.url) : null
+                const single = fix.scope === "finding" ? findingTitles.get(fix.findingIds[0] ?? "") : undefined
+                return (
+                  <li>
+                    <div>
+                      {single !== undefined ? (
+                        <span class="name" set:html={inlineMarkdown(single)} />
+                      ) : (
+                        <span class="name">{t("cr.fixes.all", { count: fix.findingIds.length })}</span>
+                      )}
+                      <div class="meta">
+                        {fixStatusText(fix)}
+                        {" · "}
+                        {t("cr.fixes.meta", { login: fix.requestedBy, date: formatDate(fix.createdAt, lang) })}
+                        {fix.usage && typeof fix.usage.costUsd === "number" && <>, {t("cr.fixes.cost", { cost: usd(fix.usage.costUsd) })}</>}
+                      </div>
+                      {fix.status === "failed" && fix.error && <div class="meta">{fix.error}</div>}
+                      {fix.status === "done" && !fix.pull && <div class="meta">{t("cr.fixes.noPull")}</div>}
+                    </div>
+                    {fix.pull && (
+                      <div class="actions">
+                        {pullUrl ? (
+                          <a class="cr-link" href={pullUrl} rel="noopener noreferrer">
+                            {t("cr.fixes.pull", { number: fix.pull.number })} ↗
+                          </a>
+                        ) : (
+                          <span class="cr-link">{t("cr.fixes.pull", { number: fix.pull.number })}</span>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
+
         <section class="cr-section">
           <h2 class="t-h2">{t("cr.findingsTitle")}</h2>
+          {canFix && openFindings > 0 && (
+            <div class="cr-fix-all">
+              <p>{t("cr.fix.allHint")}</p>
+              <form method="post" action={fixAction}>
+                <input type="hidden" name="_csrf" value={csrf} />
+                <button class="btn-primary btn-sm btn-inline" type="submit">
+                  {t("cr.fix.all", { count: openFindings })}
+                </button>
+              </form>
+            </div>
+          )}
           {result.findings.length === 0 ? (
             <p class="t-small">{t("cr.noFindings")}</p>
           ) : (
@@ -247,8 +329,13 @@ const contractUrl = report?.anchor ? anchorContractUrl(report.anchor) : null
                   <i class={`cr-mark sev-${group.severity}`} aria-hidden="true" />
                   {t(`cr.severity.${group.severity}`)} ({group.findings.length})
                 </h3>
-                {group.findings.map((finding) => (
-                  <div class="cr-finding">
+                {group.findings.map((finding) => {
+                  const state = fixStates.get(finding.id)
+                  const pullUrl = state?.kind === "fixed" ? githubLink(state.pull.url) : null
+                  const note = state?.kind === "fixed" || state?.kind === "outcome" ? state.note : ""
+                  const sendable = canFix && !covered.has(finding.id)
+                  return (
+                  <div class="cr-finding" id={`finding-${finding.id}`}>
                     <h4>
                       <span class={`cr-mark sev-${finding.severity}`} title={t(`cr.severity.${finding.severity}`)} />
                       <span set:html={inlineMarkdown(finding.title)} />
@@ -271,8 +358,37 @@ const contractUrl = report?.anchor ? anchorContractUrl(report.anchor) : null
                         </p>
                       </div>
                     )}
+                    {(state || sendable) && (
+                      <div class="fix">
+                        <div class="fix-state">
+                          {state?.kind === "fixing" && <span class="tag">{t("cr.fix.fixing")}</span>}
+                          {state?.kind === "fixed" &&
+                            (pullUrl ? (
+                              <a class="cr-link" href={pullUrl} rel="noopener noreferrer">
+                                {t("cr.fix.fixedIn", { number: state.pull.number })} ↗
+                              </a>
+                            ) : (
+                              <span class="tag">{t("cr.fix.fixedIn", { number: state.pull.number })}</span>
+                            ))}
+                          {state?.kind === "outcome" && <span class="tag">{t(`cr.fix.outcome.${state.status}`)}</span>}
+                          {state?.kind === "error" && <span class="tag">{t("cr.fix.error")}</span>}
+                          {note && <span class="note" set:html={inlineMarkdown(note)} />}
+                          {state?.kind === "error" && state.error && <span class="note">{state.error}</span>}
+                        </div>
+                        {sendable && (
+                          <form method="post" action={fixAction}>
+                            <input type="hidden" name="_csrf" value={csrf} />
+                            <input type="hidden" name="findingId" value={finding.id} />
+                            <button class="btn-ghost btn-sm btn-inline" type="submit">
+                              {state ? t("cr.tryAgain") : t("cr.fix.one")}
+                            </button>
+                          </form>
+                        )}
+                      </div>
+                    )}
                   </div>
-                ))}
+                  )
+                })}
               </div>
             ))
           )}
