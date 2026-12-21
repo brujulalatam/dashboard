@@ -5,8 +5,25 @@ inspect an agent. The browser submits each call directly to the public network. 
 transaction individually. The dashboard never receives the private key. Ownership transfers are optional and
 outside this five-call flow.
 
-**Evidence status:** the table below describes frontend actions. The historical transactions at the end were
-submitted by the backend. A frontend run requires five separate successful transaction links.
+## Frontend receipts for `brujula-shipit-20`
+
+On December 20, 2026 (Argentina), one Cosmos Pay Wallet account signed these five actions in a local build
+of the [dashboard](https://github.com/brujulalatam/dashboard/pull/4). The build included a local pre-signing
+check for the operation sequence, agent handle and 0.30 XLM combined fee limit. The browser submitted each
+transaction directly to Stellar Mainnet. All five succeeded, with one registry invocation per transaction.
+
+| Method | Result | Stellar Expert (public) | Fee charged (XLM) |
+|---|---|---|---:|
+| `register` | Registered the agent at 2 USDC | [SUCCESS · 4cf64512…8e6385](https://stellar.expert/explorer/public/tx/4cf6451218f3116d373aa1bd8ea9173b21f1ee009f2365e4f9071c5fd88e6385) | 0.1728069 |
+| `update` | Updated the maximum price to 2.5 USDC | [SUCCESS · 54f85751…c608e9](https://stellar.expert/explorer/public/tx/54f857519a77c169ab3cfca789a950fd65dd1471d653b92cc49a47bc5dc608e9) | 0.0006189 |
+| `set_active` | Paused the agent | [SUCCESS · 6d5b11fc…cd1bf6](https://stellar.expert/explorer/public/tx/6d5b11fcca5010ec20df49b4f7d9fc1f40407387e29cd036c05848a501cd1bf6) | 0.0004114 |
+| `extend_ttl` | Requested a storage lifetime extension | [SUCCESS · 06dd3990…77c8e8](https://stellar.expert/explorer/public/tx/06dd3990809c5126ceb41d4e62fc0a75c3763302c1801e9e58ae95f50777c8e8) | 0.0002143 |
+| `agent` | Retrieved the paused record in a signed transaction | [SUCCESS · 2fef9f29…839d4f](https://stellar.expert/explorer/public/tx/2fef9f297552ea1b5ea63854c8fb0c6d84eaed2cbcf5122864b8f9da63839d4f) | 0.0003393 |
+| **Total** | | | **0.1743908** |
+
+The prices are profile settings. No USDC changed hands. The demo remains paused.
+See [the five frontend controls and source lines](#five-actions-with-one-wallet) below.
+Historical backend receipts are listed separately at the end.
 
 ## Contract
 
