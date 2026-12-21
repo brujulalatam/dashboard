@@ -9,6 +9,9 @@ import { codeBlocks, redactSecrets } from "@/lib/code-review-markdown"
 import type { FixOption, FixOutcome, FixOutcomeStatus, PreparedChange, ReportFix } from "@/lib/code-review-types"
 
 /** What the running fix of a finding was asked to do, when a person picked something. */
+/** An option with its 1-based position in the list the backend stored: that is the number a pick posts. */
+export type NumberedOption = FixOption & { number: number }
+
 export type ChoiceSummary = { kind: "option"; number: number; title: string } | { kind: "apply" }
 
 export type FindingFixState =
@@ -19,7 +22,7 @@ export type FindingFixState =
    * `options` and `change` only for a finding left to a person (`human`); empty and null otherwise.
    * `fixId` is the fix the outcome came from: a pick names it, so the API acts on what the page showed.
    */
-  | { kind: "outcome"; fixId: string; status: FixOutcomeStatus; note: string; options: FixOption[]; change: PreparedChange | null }
+  | { kind: "outcome"; fixId: string; status: FixOutcomeStatus; note: string; options: NumberedOption[]; change: PreparedChange | null }
   | { kind: "error"; error: string | null }
 
 export const isActiveFix = (fix: ReportFix): boolean => fix.status === "queued" || fix.status === "running"
@@ -62,7 +65,9 @@ function choiceSummary(fix: ReportFix): ChoiceSummary | null {
 /** An outcome as the page shows it: a person's options and prepared change only when it was left to them. */
 function outcomeState(fix: ReportFix, outcome: FixOutcome): FindingFixState {
   const human = outcome.status === "human"
-  const options = human ? (outcome.options ?? []).filter((option) => option.title.trim() !== "").slice(0, 3) : []
+  const options: NumberedOption[] = human
+    ? (outcome.options ?? []).map((option, index) => ({ ...option, number: index + 1 })).filter((option) => option.title.trim() !== "").slice(0, 3)
+    : []
   const change = human && outcome.change && outcome.change.diff.trim() !== "" && outcome.change.edits.length > 0 ? outcome.change : null
   return { kind: "outcome", fixId: fix.id, status: outcome.status, note: outcome.note, options, change }
 }

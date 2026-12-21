@@ -45,6 +45,7 @@ import {
   isActiveFix,
   isBlockNote,
   noteDiff,
+  type NumberedOption,
   outcomeCounts,
   preparedDiff,
   reportFixProgress,
@@ -114,7 +115,7 @@ type PickForm = { action: string; csrf: string; findingId: string; fromFix: stri
  * Up to three ways to resolve a finding left to a person. With write access each one is a control:
  * picking it asks Lyzard to fix the finding that way. Otherwise they are listed to read.
  */
-function FixOptions({ options, form }: { options: FixOption[]; form: PickForm | null }) {
+function FixOptions({ options, form }: { options: NumberedOption[]; form: PickForm | null }) {
   const { t } = useI18n()
   const body = (option: FixOption) => (
     <span className="text">
@@ -133,8 +134,8 @@ function FixOptions({ options, form }: { options: FixOption[]; form: PickForm | 
                 <input type="hidden" name="_csrf" value={form.csrf} />
                 <input type="hidden" name="findingId" value={form.findingId} />
                 <input type="hidden" name="fromFix" value={form.fromFix} />
-                <input type="hidden" name="option" value={index + 1} />
-                <button className="cr-option" type="submit" aria-label={t("cr.fix.options.pick", { number: index + 1 })}>
+                <input type="hidden" name="option" value={option.number} />
+                <button className="cr-option" type="submit" aria-label={t("cr.fix.options.pick", { number: option.number })}>
                   <span className="box" aria-hidden="true" />
                   {body(option)}
                 </button>
@@ -142,7 +143,7 @@ function FixOptions({ options, form }: { options: FixOption[]; form: PickForm | 
             ) : (
               <div className="cr-option is-static">
                 <span className="number" aria-hidden="true">
-                  {index + 1}
+                  {option.number}
                 </span>
                 {body(option)}
               </div>

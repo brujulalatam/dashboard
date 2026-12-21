@@ -86,7 +86,11 @@ describe("report fixes", () => {
       fixId: "x1",
       status: "human",
       note: "A person decides.",
-      options: [options[0], options[1], options[3]],
+      options: [
+        { ...options[0], number: 1 },
+        { ...options[1], number: 2 },
+        { ...options[3], number: 4 },
+      ],
       change,
     })
     expect(states.get("f2")).toMatchObject({ options: [], change: null })
