@@ -1,11 +1,13 @@
 /**
  * The calls the mainnet screen makes, and the reads around them.
  *
- * The five that run on mainnet, all on the agent registry:
+ * Signed registry calls on mainnet:
  *
  *   register(owner, handle, profile)   the owner lists an agent
  *   update(handle, profile)            the owner changes its terms
  *   set_active(handle, active)         the owner pauses or resumes it
+ *   extend_ttl(handle)               request a longer storage lifetime
+ *   agent(handle)                    retrieve a record in a signed transaction
  *   propose_owner(handle, new_owner)   the owner offers it to another account
  *   accept_owner(handle)               that account takes it over
  *
@@ -131,6 +133,15 @@ export function setAgentActive(
   return invokeContract(MAINNET.registry, "set_active", [str(handle), xdr.ScVal.scvBool(active)], owner, sign, onSent)
 }
 
+export function extendAgentTtl(source: string, handle: string, sign: Signer, onSent?: OnSent): Promise<Invoked> {
+  return invokeContract(MAINNET.registry, "extend_ttl", [str(handle)], source, sign, onSent)
+}
+
+/** Optional paid lookup. Ordinary searches keep using readAgent. */
+export function verifyAgent(source: string, handle: string, sign: Signer, onSent?: OnSent): Promise<Invoked> {
+  return invokeContract(MAINNET.registry, "agent", [str(handle)], source, sign, onSent)
+}
+
 /** propose_owner: the owner offers the agent to `newOwner`; offering it to the owner withdraws the offer. */
 export function proposeOwner(
   owner: string,
@@ -202,7 +213,24 @@ const n = (v: unknown) => Number(v as bigint)
 export async function readAgent(handle: string, viewer: string): Promise<Agent | null> {
   const terms = await readContract(MAINNET.registry, "terms", [str(handle)], viewer)
   if (!terms) return null
-  const a = (await readContract(MAINNET.registry, "agent", [str(handle)], viewer)) as Raw
+  return decodeAgent(await readContract(MAINNET.registry, "agent", [str(handle)], viewer))
+}
+
+export function decodeAgent(value: unknown): Agent {
+  const a = value as Raw
+  if (
+    !a ||
+    typeof a.handle !== "string" ||
+    typeof a.max_price !== "bigint" ||
+    typeof a.active !== "boolean" ||
+    ![a.owner, a.payout, a.delivery_key].every((key) => typeof key === "string") ||
+    !Array.isArray(a.arbiters) ||
+    !a.arbiters.every((key) => typeof key === "string") ||
+    !Array.isArray(a.capabilities) ||
+    !a.capabilities.every((item) => typeof item === "string")
+  ) {
+    throw new Error("Invalid agent record")
+  }
   return {
     handle: a.handle as string,
     owner: a.owner as string,
