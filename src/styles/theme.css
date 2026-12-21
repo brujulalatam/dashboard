@@ -1,0 +1,160 @@
+/* ══════════════════════════════════════════════════════════════════════
+   Light and dark.
+
+   Loaded after globals.css and orbit.css. Every colour that changes with
+   the theme is written once, as light-dark(light, dark): the light value is
+   exactly what the two sheets above set, the dark one is the same brand at
+   night (ink, navy surfaces, moon accents). `color-scheme` picks which one
+   applies:
+
+     - no data-theme (the default, "system"): both, so the page follows the
+       operating system, live;
+     - data-theme="light" / "dark": the person's choice from the switch,
+       written by the server from the `brujula_theme` cookie (no flash).
+
+   Dark panels (.is-dark, .auth-intro, .app-hero, the sidebar) set their own
+   tokens and look the same in both themes.
+   ══════════════════════════════════════════════════════════════════════ */
+
+@supports (color: light-dark(#000, #fff)) {
+  :root { color-scheme: light dark; }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+}
+
+/* Light fallback for the token this sheet introduces; overridden below where light-dark() works. */
+:root { --on-accent: #ffffff; }
+
+/* A custom property takes any value, so a browser without light-dark() would
+   keep it as written and every var() using it would resolve to nothing. Behind
+   @supports, such a browser keeps the light tokens of the sheets above. The
+   rules below sit behind the same guard: a var() inside light-dark() parses
+   everywhere but is invalid at computed-value time, which resets the property. */
+@supports (color: light-dark(#000, #fff)) {
+  :root {
+    --paper: light-dark(#f4f6fb, #0a0d1c);
+    --surface: light-dark(#ffffff, #10142a);
+    --surface2: light-dark(#eef2fc, #161c36);
+    --border: light-dark(#182b571a, #b2c5ff1c);
+    --border2: light-dark(#182b5733, #b2c5ff38);
+    --text: light-dark(var(--ink), #e9edf9);
+    --muted: light-dark(#515a72, #aab3cc);
+    --dim: light-dark(#606b86, #8f99b6);
+    --accent: light-dark(var(--ink), #e9edf9);
+    --accent-dim: light-dark(#23345e, #c9d4f5);
+    --on-accent: light-dark(#ffffff, var(--ink));
+    /* States are carried by their words and their line: they follow the text. */
+    --green: var(--text);
+    --amber: var(--text);
+  }
+}
+
+@supports (color: light-dark(#000, #fff)) {
+::selection { background: light-dark(var(--ink), #3a4d8c); color: #fff; }
+
+/* ── Frames ─────────────────────────────────────────────────────────── */
+.auth-shell { background: light-dark(#fff, var(--bg)); }
+.auth-panel { background: linear-gradient(145deg, light-dark(#fff, #10142a), light-dark(#f4f6fb, #0a0d1c)); }
+@media (min-width: 861px) {
+  .app-topbar { background: light-dark(#ffffffed, #0a0d1ced); }
+}
+.breadcrumb .sep { color: light-dark(#9ba6c2, #56608a); }
+.status-pill { color: light-dark(#354978, #b9c6ee); }
+/* Dark artwork on a dark page: a faint moon line keeps its edge. */
+.app-hero,
+.workspace-banner,
+.catalogue-hero { outline: 1px solid light-dark(transparent, #b2c5ff1f); outline-offset: -1px; }
+.escrow-bar { box-shadow: 0 0 0 1px light-dark(transparent, #b2c5ff2e); }
+.sign-modal { border-color: light-dark(var(--ink), var(--border2)); }
+.agent-avatar,
+.role-icon { background: light-dark(var(--ink), #1d2547); }
+@media (max-width: 860px) {
+  .mobile-nav a[aria-current="page"] { background: light-dark(var(--ink), #1d2547); }
+}
+
+/* ── Catalogue ──────────────────────────────────────────────────────── */
+.request-note { background: light-dark(#e6ecfd, #172042); color: light-dark(#304578, #c6d2f7); }
+.catalogue-search .input { background: light-dark(white, var(--surface)); }
+.catalogue-count span { background: light-dark(#e1e8fb, #1b2549); color: light-dark(#394e82, #c6d2f7); }
+.skill-art { color: light-dark(var(--art, #4664be), color-mix(in srgb, var(--art, #4664be) 55%, #fff)); }
+.skill-art span:first-child { background: light-dark(color-mix(in srgb, currentColor 12%, white), color-mix(in srgb, currentColor 18%, #10142a)); }
+.open-skill { color: light-dark(#546383, #9aa6c6); }
+.skill-grid a:is(:hover, :focus-visible) .skill-card { border-color: light-dark(#bcc9e6, #3b4a7c); }
+.featured-agent {
+  background: linear-gradient(114deg, light-dark(#fff, #121731), light-dark(#e9eeff, #1a2248));
+  border-color: light-dark(#cdd8f5, #2b3866);
+}
+.featured-agent:hover { border-color: light-dark(#9eb1e6, #4a5d9e); }
+.planner-label { color: light-dark(#475eae, #a9bbf3); }
+.planner-link:hover .btn-primary { background: light-dark(#263868, var(--accent-dim)); }
+.featured-agent details { color: light-dark(#43516f, var(--muted)); }
+.demo-banner { background: light-dark(#e9eeff, #151d3a); border-color: light-dark(#bdccf9, #2f3e70); color: light-dark(#2f4273, #c6d2f7); }
+.delivery-panel { background: light-dark(white, var(--surface)); }
+
+/* ── Registry, payments, proofs, activity ───────────────────────────── */
+.market-local { color: light-dark(#415584, #a9b8e6); }
+.market-tools input { accent-color: light-dark(#273e83, #b2c5ff); }
+.market-link,
+.market-tools a { color: light-dark(#34529a, #a9bdf5); }
+.market-meta { color: light-dark(#535d73, var(--muted)); }
+.market-meta .is-available { color: light-dark(#14664c, #6fd8ad); }
+.market-numbers dt { color: light-dark(#58647c, var(--dim)); }
+.pay-box { border-top-color: light-dark(#dfe5f1, var(--border)); }
+.pay-row small { color: light-dark(#526180, var(--muted)); }
+.proof-page [data-match="true"] { color: light-dark(#087051, #5fd6a6); }
+.proof-page [data-match="false"],
+.proof-page [role="alert"] { color: light-dark(#ad3038, #ff9096); }
+.activity-status { background: light-dark(#edf2ff, #1a2447); color: light-dark(#354f95, #b9c8f4); }
+.status-Disputed,
+.status-Refunded { background: light-dark(#fff2df, #3a2a12); color: light-dark(#86501b, #f1c27f); }
+.status-Released,
+.status-Resolved { background: light-dark(#e6f6ee, #0f3229); color: light-dark(#126245, #7ddbb1); }
+}
+
+/* ── Long-form text ─────────────────────────────────────────────────────
+   The typography plugin's palette is not a colour token, so in dark it
+   switches to its own inverted palette. Written for both ways to be dark. */
+@supports (color: light-dark(#000, #fff)) {
+:root[data-theme="dark"] .prose {
+  --tw-prose-body: var(--tw-prose-invert-body);
+  --tw-prose-headings: var(--tw-prose-invert-headings);
+  --tw-prose-lead: var(--tw-prose-invert-lead);
+  --tw-prose-links: var(--tw-prose-invert-links);
+  --tw-prose-bold: var(--tw-prose-invert-bold);
+  --tw-prose-counters: var(--tw-prose-invert-counters);
+  --tw-prose-bullets: var(--tw-prose-invert-bullets);
+  --tw-prose-hr: var(--tw-prose-invert-hr);
+  --tw-prose-quotes: var(--tw-prose-invert-quotes);
+  --tw-prose-quote-borders: var(--tw-prose-invert-quote-borders);
+  --tw-prose-captions: var(--tw-prose-invert-captions);
+  --tw-prose-kbd: var(--tw-prose-invert-kbd);
+  --tw-prose-code: var(--tw-prose-invert-code);
+  --tw-prose-pre-code: var(--tw-prose-invert-pre-code);
+  --tw-prose-pre-bg: var(--tw-prose-invert-pre-bg);
+  --tw-prose-th-borders: var(--tw-prose-invert-th-borders);
+  --tw-prose-td-borders: var(--tw-prose-invert-td-borders);
+}
+}
+@supports (color: light-dark(#000, #fff)) {
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .prose {
+    --tw-prose-body: var(--tw-prose-invert-body);
+    --tw-prose-headings: var(--tw-prose-invert-headings);
+    --tw-prose-lead: var(--tw-prose-invert-lead);
+    --tw-prose-links: var(--tw-prose-invert-links);
+    --tw-prose-bold: var(--tw-prose-invert-bold);
+    --tw-prose-counters: var(--tw-prose-invert-counters);
+    --tw-prose-bullets: var(--tw-prose-invert-bullets);
+    --tw-prose-hr: var(--tw-prose-invert-hr);
+    --tw-prose-quotes: var(--tw-prose-invert-quotes);
+    --tw-prose-quote-borders: var(--tw-prose-invert-quote-borders);
+    --tw-prose-captions: var(--tw-prose-invert-captions);
+    --tw-prose-kbd: var(--tw-prose-invert-kbd);
+    --tw-prose-code: var(--tw-prose-invert-code);
+    --tw-prose-pre-code: var(--tw-prose-invert-pre-code);
+    --tw-prose-pre-bg: var(--tw-prose-invert-pre-bg);
+    --tw-prose-th-borders: var(--tw-prose-invert-th-borders);
+    --tw-prose-td-borders: var(--tw-prose-invert-td-borders);
+  }
+}
+}

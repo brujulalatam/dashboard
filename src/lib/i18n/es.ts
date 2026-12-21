@@ -28,6 +28,10 @@ export const es = {
   "common.collapse": "Ocultar",
   "common.unavailable": "No disponible",
   "common.language": "Idioma",
+  "common.theme": "Tema",
+  "common.themeLight": "Claro",
+  "common.themeDark": "Oscuro",
+  "common.themeSystem": "Como el sistema",
 
   // ── Navigation ────────────────────────────────────────────────────────
   "nav.agents": "Agentes",

@@ -110,11 +110,11 @@ export default function TestAgentPage({ name }: { name: string }) {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <a href="/deploy" className="text-sm text-[var(--dim)] hover:text-neutral-700 mb-4 block">
+      <a href="/deploy" className="text-sm text-[var(--dim)] hover:text-[var(--text)] mb-4 block">
         ← Back to deploy
       </a>
 
-      <h1 className="text-xl font-medium text-neutral-800 mb-1">Test: {name}</h1>
+      <h1 className="text-xl font-medium text-[var(--text)] mb-1">Test: {name}</h1>
       {agent && (
         <p className="text-sm text-[var(--dim)] mb-6">
           {agent.language} · {agent.tools} tools · {agent.skills} skills
@@ -129,8 +129,8 @@ export default function TestAgentPage({ name }: { name: string }) {
               onClick={() => setSelectedTool(t)}
               className={`text-xs px-3 py-1  border transition-colors ${
                 selectedTool === t
-                  ? "bg-[var(--text)] text-white border-neutral-900"
-                  : "bg-[var(--surface)] text-[var(--muted)] border-[var(--border)] hover:border-neutral-400"
+                  ? "bg-[var(--text)] text-[var(--surface)] border-[var(--text)]"
+                  : "bg-[var(--surface)] text-[var(--muted)] border-[var(--border)] hover:border-[var(--border2)]"
               }`}
             >
               {t.split(".").pop()}

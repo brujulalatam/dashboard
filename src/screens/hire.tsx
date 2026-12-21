@@ -746,7 +746,7 @@ export default function HirePage() {
                           borderRadius: 0,
                           border: `1px solid ${active ? "var(--accent)" : "var(--border2)"}`,
                           background: active ? "var(--accent)" : "transparent",
-                          color: active ? "white" : "var(--muted)",
+                          color: active ? "var(--on-accent)" : "var(--muted)",
                           cursor: "pointer",
                           transition: "all 0.15s",
                         }}
@@ -868,7 +868,7 @@ export default function HirePage() {
                           textTransform: "uppercase",
                           letterSpacing: 1,
                           background: "var(--accent)",
-                          color: "white",
+                          color: "var(--on-accent)",
                           padding: "3px 10px",
                           borderRadius: 0,
                         }}

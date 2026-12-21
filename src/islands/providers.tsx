@@ -3,18 +3,23 @@
  *
  * Astro renders each page on the server and hydrates one React island per
  * page, so the providers a Next layout used to hold are applied here, once
- * per island: the language (from the cookie, read on the server) and the
- * current location (so `usePathname` agrees between server and browser).
+ * per island: the language and the colour theme (from their cookies, read on
+ * the server) and the current location (so `usePathname` agrees between
+ * server and browser).
  */
 
 import type { ComponentType, ReactNode } from "react"
 import { AppShell } from "@/components/app-shell"
 import { I18nProvider, type Lang } from "@/lib/i18n"
 import { NavigationProvider } from "@/lib/navigation"
+import { ThemeProvider } from "@/lib/theme-context"
+import type { Theme } from "@/lib/theme"
 
 /** Props every island receives from its page. */
 export type PageProps = {
   lang: Lang
+  /** The theme choice from the cookie; "system" when absent. */
+  theme?: Theme
   pathname: string
   search: string
 }
@@ -27,6 +32,7 @@ export type AppPageProps = PageProps & {
 
 export function Providers({
   lang,
+  theme,
   pathname,
   search,
   reloadOnLangChange = false,
@@ -35,7 +41,7 @@ export function Providers({
   return (
     <NavigationProvider pathname={pathname} search={search}>
       <I18nProvider initial={lang} reloadOnChange={reloadOnLangChange}>
-        {children}
+        <ThemeProvider initial={theme}>{children}</ThemeProvider>
       </I18nProvider>
     </NavigationProvider>
   )

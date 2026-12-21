@@ -56,7 +56,7 @@ export function InputBar({ onSubmit, placeholder, defaultValue, compact }: Input
             alignItems: "center",
             justifyContent: "center",
             background: value.trim() ? "var(--accent)" : "transparent",
-            color: value.trim() ? "white" : "var(--dim)",
+            color: value.trim() ? "var(--on-accent)" : "var(--dim)",
             border: "none",
             borderRadius: 0,
             fontSize: 14,
