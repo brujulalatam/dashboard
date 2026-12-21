@@ -50,6 +50,15 @@ describe("createCodeReviewApi", () => {
     expect((await client.report("a-b", "c.d", "r/1")).anchor).toBe("verified")
   })
 
+  test("asks for a fix of one finding, or of every open finding", async () => {
+    const api = apiFetch({ "POST /repos/o/r/reports/r1/fixes": { status: 202, body: { fix: { id: "x1" } } } })
+    const client = createCodeReviewApi({ baseUrl: BASE, token: "tok", fetch: api.fetch })
+
+    expect((await client.requestFix("o", "r", "r1", "f1")).fix.id).toBe("x1")
+    await client.requestFix("o", "r", "r1")
+    expect(api.calls.map((call) => call.body)).toEqual([{ findingId: "f1" }, {}])
+  })
+
   test("a refusal carries the status and the API's code", async () => {
     const api = apiFetch({ "POST /repos/o/r/pulls/1/review": { status: 403, body: { error: "no-write" } } })
     const client = createCodeReviewApi({ baseUrl: BASE, token: "tok", fetch: api.fetch })

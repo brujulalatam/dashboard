@@ -3,14 +3,7 @@
  * and a fake `fetch` that serves them by method and path.
  */
 
-import type {
-  ProjectFinding,
-  ProjectReport,
-  PullStatus,
-  RepositoryView,
-  ReposResponse,
-  WebUser,
-} from "@/lib/code-review-types"
+import type { ProjectFinding, ProjectReport, PullStatus, ReportFix, RepositoryView, ReposResponse, WebUser } from "@/lib/code-review-types"
 
 export const USER: WebUser = {
   id: 7,
@@ -93,6 +86,28 @@ export function report(overrides: Partial<ProjectReport> = {}): ProjectReport {
       contractId: `C${"A".repeat(55)}`,
       contractUrl: null,
     },
+    ...overrides,
+  }
+}
+
+export function reportFix(overrides: Partial<ReportFix> = {}): ReportFix {
+  return {
+    id: "x1",
+    reportId: "r1",
+    owner: "brujulalatam",
+    repo: "dashboard",
+    scope: "finding",
+    findingIds: ["f1"],
+    status: "done",
+    requestedBy: "octocat",
+    language: "es",
+    createdAt: "2026-12-21T12:00:00.000Z",
+    finishedAt: "2026-12-21T12:04:00.000Z",
+    error: null,
+    progress: null,
+    pull: { number: 31, url: "https://github.com/brujulalatam/dashboard/pull/31", branch: "lyzard/fix-x1" },
+    outcomes: [{ findingId: "f1", status: "fixed", note: "Compares with `timingSafeEqual`." }],
+    usage: { model: "claude-sonnet-4-5", inputTokens: 1000, outputTokens: 200, cacheReadTokens: 0, costUsd: 0.12 },
     ...overrides,
   }
 }
