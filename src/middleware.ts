@@ -13,12 +13,17 @@
  * What it buys is the one thing a page cannot do as cheaply: it knows which
  * URL was asked for, so it can carry it in `?volver=` and put the person back
  * where they were going.
+ *
+ * Before both, a page load renews the session when its access token is gone
+ * or about to end (`@/lib/session-renewal`), so moving between screens never
+ * signs anyone out while the session's refresh token lives.
  */
 
 import { realAgents,testnetPreview } from "@/lib/local-demo"
 import { defineMiddleware } from "astro:middleware"
 import { MARKETPLACE_URL, MCP_META_URL } from "@/lib/env"
 import { SESSION_COOKIE } from "@/lib/session"
+import { isPageLoad, renewSession } from "@/lib/session-renewal"
 import { HORIZON_URL } from "@/lib/stellar-env"
 import { MAINNET } from "@/lib/mainnet/config"
 
@@ -87,6 +92,7 @@ function contentSecurityPolicy(): string {
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
+  if (isPageLoad(context.request, context.url.pathname)) await renewSession(context.cookies)
   if(testnetPreview && !(realAgents && context.url.pathname.startsWith("/api/agents-bridge/")) && !["/agentes","/explore","/hire","/escrows","/verify","/dashboard","/api/testnet-example"].includes(context.url.pathname))return context.redirect("/dashboard",307)
   if (!testnetPreview && isProtected(context.url.pathname) && !context.cookies.get(SESSION_COOKIE)?.value) {
     return context.redirect(loginRedirect(context.url), 307)

@@ -8,10 +8,12 @@
 
 import { createHmac } from "node:crypto"
 import * as Session from "@/pages/api/session"
+import * as SessionRefresh from "@/pages/api/session/refresh"
 import * as Profile from "@/pages/api/profile"
 import * as Pm from "@/pages/api/pm"
 import { requireAppSession } from "@/lib/app-session"
-import { SESSION_COOKIE } from "@/lib/session"
+import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/session"
+import { isPageLoad } from "@/lib/session-renewal"
 import { isProtected, loginRedirect } from "@/middleware"
 import { astroContainer, dashboardRequest, setCookies } from "@/test/astro-container"
 import type { AstroCookies } from "astro"
@@ -19,10 +21,18 @@ import type { AstroCookies } from "astro"
 const SECRET = "test-session-secret-at-least-32-characters-long"
 const WALLET = "GTESTWALLET234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABC"
 
-function mint(exp = Math.floor(Date.now() / 1000) + 3600): string {
+function sign(claims: object): string {
   const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url")
-  const head = `${part({ alg: "HS256", typ: "JWT" })}.${part({ sub: WALLET, exp })}`
+  const head = `${part({ alg: "HS256", typ: "JWT" })}.${part(claims)}`
   return `${head}.${createHmac("sha256", SECRET).update(head).digest("base64url")}`
+}
+
+function mint(exp = Math.floor(Date.now() / 1000) + 3600, sub = WALLET): string {
+  return sign({ sub, exp, jti: Math.random().toString(16).slice(2) })
+}
+
+function mintRefresh(sub = WALLET, exp = Math.floor(Date.now() / 1000) + 7 * 24 * 3600): string {
+  return sign({ typ: "refresh", sub, exp, sid: "s".repeat(32), jti: Math.random().toString(16).slice(2) })
 }
 
 beforeEach(() => {
@@ -79,6 +89,135 @@ describe("/api/session", () => {
   })
 })
 
+describe("session renewal", () => {
+  const sameOrigin = { "sec-fetch-site": "same-origin" }
+  const now = () => Math.floor(Date.now() / 1000)
+
+  function apiAnswers(status: number, body: object = {}) {
+    const fetcher = vi.fn(async () => Response.json(body, { status }))
+    vi.stubGlobal("fetch", fetcher)
+    return fetcher
+  }
+
+  test("POST keeps the refresh token in a cookie of its own", async () => {
+    const response = await call(
+      Session,
+      new Request("http://localhost:3002/api/session", {
+        method: "POST",
+        body: JSON.stringify({ token: mint(), refresh_token: mintRefresh() }),
+      }),
+    )
+    expect(response.status).toBe(200)
+    expect(setCookies(response)[SESSION_COOKIE]).toMatch(/HttpOnly/i)
+    expect(setCookies(response)[REFRESH_COOKIE]).toMatch(/HttpOnly/i)
+  })
+
+  test("POST refuses a refresh token as the session, or one of another wallet", async () => {
+    const post = (body: object) =>
+      call(Session, new Request("http://localhost:3002/api/session", { method: "POST", body: JSON.stringify(body) }))
+    const asSession = await post({ token: mintRefresh() })
+    expect(asSession.status).toBe(401)
+    const other = await post({ token: mint(), refresh_token: mintRefresh("GOTHERWALLET") })
+    expect(other.status).toBe(401)
+    expect(setCookies(other)[SESSION_COOKIE]).toBeUndefined()
+    expect(setCookies(other)[REFRESH_COOKIE]).toBeUndefined()
+  })
+
+  test("a fresh session is handed back as is, without asking the API", async () => {
+    const fetcher = apiAnswers(500)
+    const token = mint()
+    const response = await call(
+      SessionRefresh,
+      dashboardRequest("/api/session/refresh", { method: "POST", headers: sameOrigin, cookies: { [SESSION_COOKIE]: token, [REFRESH_COOKIE]: mintRefresh() } }),
+    )
+    expect(await response.json()).toMatchObject({ address: WALLET, token })
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  test("an ended access token is renewed with the refresh token, and both cookies replaced", async () => {
+    const next = mint()
+    const nextRefresh = mintRefresh()
+    const fetcher = apiAnswers(200, { token: next, refresh_token: nextRefresh, expires_in: 3600 })
+    const refresh = mintRefresh()
+    const response = await call(
+      SessionRefresh,
+      dashboardRequest("/api/session/refresh", { method: "POST", headers: sameOrigin, cookies: { [REFRESH_COOKIE]: refresh } }),
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ address: WALLET, token: next })
+    expect(fetcher).toHaveBeenCalledWith("http://api.internal/api/auth/refresh", expect.objectContaining({ method: "POST", body: JSON.stringify({ refresh_token: refresh }) }))
+    expect(setCookies(response)[SESSION_COOKIE]).toContain(next)
+    expect(setCookies(response)[REFRESH_COOKIE]).toContain(nextRefresh)
+  })
+
+  test("renews a session about to end, and keeps it when another request just did (409)", async () => {
+    const ending = mint(now() + 60)
+    apiAnswers(409)
+    const busy = await call(
+      SessionRefresh,
+      dashboardRequest("/api/session/refresh", { method: "POST", headers: sameOrigin, cookies: { [SESSION_COOKIE]: ending, [REFRESH_COOKIE]: mintRefresh() } }),
+    )
+    expect(await busy.json()).toMatchObject({ token: ending })
+    expect(setCookies(busy)[SESSION_COOKIE]).toBeUndefined()
+
+    const gone = await call(
+      SessionRefresh,
+      dashboardRequest("/api/session/refresh", { method: "POST", headers: sameOrigin, cookies: { [REFRESH_COOKIE]: mintRefresh() } }),
+    )
+    expect(gone.status).toBe(409)
+  })
+
+  test("a refresh the API refuses ends the session in this browser", async () => {
+    apiAnswers(401, { detail: "revoked" })
+    const response = await call(
+      SessionRefresh,
+      dashboardRequest("/api/session/refresh", { method: "POST", headers: sameOrigin, cookies: { [SESSION_COOKIE]: mint(now() + 60), [REFRESH_COOKIE]: mintRefresh() } }),
+    )
+    expect(response.status).toBe(401)
+    expect(setCookies(response)[SESSION_COOKIE]).toMatch(/Max-Age=0/i)
+    expect(setCookies(response)[REFRESH_COOKIE]).toMatch(/Max-Age=0/i)
+  })
+
+  test("the refresh route is same-origin only and needs a session", async () => {
+    const fetcher = apiAnswers(500)
+    const cross = await call(
+      SessionRefresh,
+      dashboardRequest("/api/session/refresh", { method: "POST", headers: { "sec-fetch-site": "cross-site" }, cookies: { [SESSION_COOKIE]: mint() } }),
+    )
+    expect(cross.status).toBe(403)
+    const none = await call(SessionRefresh, dashboardRequest("/api/session/refresh", { method: "POST", headers: sameOrigin }))
+    expect(none.status).toBe(401)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  test("GET renews too, so a page that asks who is signed in finds the session", async () => {
+    apiAnswers(200, { token: mint(), refresh_token: mintRefresh(), expires_in: 3600 })
+    const read = await call(Session, dashboardRequest("/api/session", { cookies: { [REFRESH_COOKIE]: mintRefresh() } }))
+    expect(await read.json()).toEqual({ address: WALLET })
+  })
+
+  test("DELETE revokes the session at the API and clears both cookies", async () => {
+    const fetcher = apiAnswers(204)
+    const refresh = mintRefresh()
+    const gone = await call(Session, dashboardRequest("/api/session", { method: "DELETE", cookies: { [SESSION_COOKIE]: mint(), [REFRESH_COOKIE]: refresh } }))
+    expect(fetcher).toHaveBeenCalledWith("http://api.internal/api/auth/logout", expect.objectContaining({ body: JSON.stringify({ refresh_token: refresh }) }))
+    expect(setCookies(gone)[SESSION_COOKIE]).toMatch(/Max-Age=0/i)
+    expect(setCookies(gone)[REFRESH_COOKIE]).toMatch(/Max-Age=0/i)
+  })
+
+  test("renewal runs on page loads only", () => {
+    const page = (path: string, headers: Record<string, string>, method = "GET") =>
+      isPageLoad(new Request(`http://localhost:3002${path}`, { method, headers }), path)
+    expect(page("/pm", { "sec-fetch-dest": "document" })).toBe(true)
+    expect(page("/escrows/abc", { accept: "text/html,*/*" })).toBe(true)
+    expect(page("/pm", { "sec-fetch-dest": "empty" })).toBe(false)
+    expect(page("/api/pm", { "sec-fetch-dest": "document" })).toBe(false)
+    expect(page("/_astro/x.js", { "sec-fetch-dest": "document" })).toBe(false)
+    expect(page("/favicon.svg", { accept: "text/html" })).toBe(false)
+    expect(page("/pm", { "sec-fetch-dest": "document" }, "POST")).toBe(false)
+  })
+})
+
 describe("/api/profile", () => {
   test("forwards to the API with the cookie's token", async () => {
     const token = mint()
@@ -106,20 +245,21 @@ describe("/api/pm", () => {
   test("forwards the body with the Bearer token and relays the answer", async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ error: "slow down" }), { status: 429, headers: { "retry-after": "30", "content-type": "application/json" } }))
     vi.stubGlobal("fetch", fetcher)
+    const tok = mint()
 
     const response = await call(
       Pm,
       new Request("http://localhost:3002/api/pm", {
         method: "POST",
         body: JSON.stringify({ goal: "x" }),
-        headers: { "content-type": "application/json", cookie: `${SESSION_COOKIE}=tok` },
+        headers: { "content-type": "application/json", cookie: `${SESSION_COOKIE}=${tok}` },
       }),
     )
     expect(response.status).toBe(429)
     expect(response.headers.get("retry-after")).toBe("30")
     expect(fetcher).toHaveBeenCalledWith(
       "http://api.internal/api/pm",
-      expect.objectContaining({ method: "POST", body: JSON.stringify({ goal: "x" }), headers: expect.objectContaining({ Authorization: "Bearer tok" }) }),
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ goal: "x" }), headers: expect.objectContaining({ Authorization: `Bearer ${tok}` }) }),
     )
   })
 
@@ -131,13 +271,21 @@ describe("/api/pm", () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 
+  test("a forged cookie is not forwarded", async () => {
+    const fetcher = vi.fn()
+    vi.stubGlobal("fetch", fetcher)
+    const response = await call(Pm, new Request("http://localhost:3002/api/pm", { method: "POST", body: "{}", headers: { cookie: `${SESSION_COOKIE}=tok` } }))
+    expect(response.status).toBe(401)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
   test("an unreachable API is a 502", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => {
       throw new TypeError("connect ECONNREFUSED")
     }))
     const response = await call(
       Pm,
-      new Request("http://localhost:3002/api/pm", { method: "POST", body: "{}", headers: { cookie: `${SESSION_COOKIE}=tok` } }),
+      new Request("http://localhost:3002/api/pm", { method: "POST", body: "{}", headers: { cookie: `${SESSION_COOKIE}=${mint()}` } }),
     )
     expect(response.status).toBe(502)
   })

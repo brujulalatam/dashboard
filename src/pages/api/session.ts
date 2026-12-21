@@ -16,23 +16,27 @@
  *
  * The token is verified before it is stored. Accepting whatever the browser
  * posted would make the cookie a self-service pass.
+ *
+ * The sign-in's refresh token comes along and goes in a cookie of its own,
+ * which keeps the session alive past the access token's hour without the
+ * wallet (`@/lib/session-renewal`).
  */
 
 import type { APIRoute } from "astro"
-import { isProduction } from "@/lib/server-env"
-import { SESSION_COOKIE, verifySession } from "@/lib/session"
+import { clearSession, renewSession, revokeSession, storeSession } from "@/lib/session-renewal"
 
-/** Store a verified token. The browser calls this once per sign-in. */
+/** Store a verified token and its refresh token. The browser calls this once per sign-in. */
 export const POST: APIRoute = async ({ request, cookies }) => {
-  let body: { token?: unknown }
+  let body: { token?: unknown; refresh_token?: unknown }
   try {
-    body = (await request.json()) as { token?: unknown }
+    body = (await request.json()) as { token?: unknown; refresh_token?: unknown }
   } catch {
     return Response.json({ error: "el cuerpo no es JSON" }, { status: 400 })
   }
 
   const token = typeof body?.token === "string" ? body.token : ""
-  const result = verifySession(token)
+  const refreshToken = typeof body?.refresh_token === "string" && body.refresh_token ? body.refresh_token : undefined
+  const result = storeSession(cookies, token, refreshToken)
 
   if (!result.ok) {
     // The reason is named rather than flattened: "no_secret" is a
@@ -41,37 +45,19 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const status = result.reason === "no_secret" ? 500 : 401
     return Response.json({ error: result.reason }, { status })
   }
-
-  cookies.set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    // Only over TLS in production; in local development there is none.
-    secure: isProduction(),
-    path: "/",
-    // Expire with the token rather than on a round number, so the cookie and
-    // the thing inside it never disagree about whether there is a session.
-    expires: new Date(result.session.expiresAt * 1000),
-  })
   return Response.json({ address: result.session.address })
 }
 
-/** Who is signed in, if anyone. Used by the client to render the account. */
-export const GET: APIRoute = ({ cookies }) => {
-  const result = verifySession(cookies.get(SESSION_COOKIE)?.value)
-  if (!result.ok) {
-    return Response.json({ address: null, reason: result.reason }, { status: 200 })
-  }
-  return Response.json({ address: result.session.address })
+/** Who is signed in, if anyone, renewing the session when it needs it. */
+export const GET: APIRoute = async ({ cookies }) => {
+  const renewal = await renewSession(cookies)
+  if (renewal.status === "fresh" || renewal.status === "renewed") return Response.json({ address: renewal.session.address })
+  return Response.json({ address: null, reason: renewal.status === "signed-out" ? "no_session" : renewal.status })
 }
 
-/** Sign out. */
-export const DELETE: APIRoute = ({ cookies }) => {
-  cookies.set(SESSION_COOKIE, "", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: isProduction(),
-    path: "/",
-    maxAge: 0,
-  })
+/** Sign out: the API revokes the session, so its refresh token renews nothing. */
+export const DELETE: APIRoute = async ({ cookies }) => {
+  await revokeSession(cookies)
+  clearSession(cookies, true)
   return Response.json({ ok: true })
 }

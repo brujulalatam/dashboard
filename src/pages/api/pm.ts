@@ -14,7 +14,7 @@
 
 import type { APIRoute } from "astro"
 import { apiInternalUrl } from "@/lib/server-env"
-import { SESSION_COOKIE } from "@/lib/session"
+import { renewSession } from "@/lib/session-renewal"
 
 /**
  * A plan is one long generation (about ninety seconds on a free model, with
@@ -25,7 +25,8 @@ import { SESSION_COOKIE } from "@/lib/session"
 const TIMEOUT_MS = 310_000
 
 export const POST: APIRoute = async ({ request, cookies }) => {
-  const token = cookies.get(SESSION_COOKIE)?.value
+  const renewal = await renewSession(cookies)
+  const token = renewal.status === "fresh" || renewal.status === "renewed" ? renewal.token : null
   if (!token) {
     return Response.json(
       { error: "necesitás una cuenta para usar el PM", reason: "no_session" },

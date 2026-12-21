@@ -149,6 +149,12 @@ Renamed from the Next app: `NEXT_PUBLIC_API_URL` (mcp-meta) is `PUBLIC_MCP_META_
   `SESSION_TOKEN_SECRET` and keeps it in the httpOnly `brujula_session` cookie. `src/middleware.ts` sends
   visitors without it from the paid screens (`/pm`, `/hire`, `/escrows`, …) to `/login?volver=…`; each page
   then checks the token (`src/lib/app-session.ts`). `/agentes` and `/code-review` are public.
+- **Staying signed in.** The sign-in's refresh token goes in the httpOnly `brujula_refresh` cookie. When the
+  hour-long token is gone or about to end, a page load (the middleware), `GET /api/session`, the proxies and
+  `POST /api/session/refresh` renew both through the API (`src/lib/session-renewal.ts`), so moving between
+  screens, opening a new tab or coming back after a break never asks for the wallet while the session lives
+  (7 days by default). The page asks `POST /api/session/refresh` for its Bearer before asking the wallet
+  (`src/lib/wallet-auth.ts`). Sign-out revokes the session at the API.
 - **Same-origin proxies.** `/api/profile` and `/api/pm` forward to the API with the cookie's token as
   `Authorization: Bearer`, because the browser cannot read its own httpOnly cookie.
 - **Code review.** "Sign in with GitHub" goes to `/code-review/auth/start`, which puts a random nonce in the
