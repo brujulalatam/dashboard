@@ -72,11 +72,11 @@ function FixNote({ note }: { note: string }) {
     if (!diff) return
     try {
       await navigator.clipboard.writeText(diff)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
     } catch {
-      // Some browsers refuse outside a user gesture; the diff stays selectable.
+      // The browser refused the write; the diff stays selectable in the code block.
     }
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 1500)
   }
   return (
     <div className="cr-fix-note">

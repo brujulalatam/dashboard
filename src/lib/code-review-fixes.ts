@@ -28,10 +28,6 @@ export function coveredFindings(fixes: readonly ReportFix[]): Set<string> {
 }
 
 /**
- * Each finding's state: being fixed, fixed in a pull request, or what the
- * newest finished fix said about it. Findings no fix has touched are absent.
- */
-/**
  * A note Lyzard wrote with more than one paragraph (a diff to apply by hand, say) is shown as
  * Markdown below the finding's state instead of inline next to it.
  */
@@ -43,6 +39,10 @@ export function noteDiff(note: string): string | null {
   return match ? `${match[2]}\n` : null
 }
 
+/**
+ * Each finding's state: being fixed, fixed in a pull request, or what the
+ * newest finished fix said about it. Findings no fix has touched are absent.
+ */
 export function findingFixStates(fixes: readonly ReportFix[]): Map<string, FindingFixState> {
   const states = new Map<string, FindingFixState>()
   // A running fix saves each finding's outcome as it goes: a finding shows it
