@@ -1146,6 +1146,10 @@ body.has-escrow-bar .app-content { padding-bottom: 200px; }
 .cr-finding .fix-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 13px; line-height: 1.6; color: var(--muted); min-width: 0; }
 .cr-finding .fix-state .tag { color: var(--text); border-color: var(--text); }
 .cr-finding .fix-state .note { overflow-wrap: anywhere; }
+/* A note with paragraphs: the steps or the diff a person applies by hand. */
+.cr-finding .cr-fix-note { margin-top: 10px; }
+.cr-finding .cr-fix-note .cr-md { font-size: 13px; max-width: none; color: var(--muted); }
+.cr-finding .cr-fix-note .cr-md pre { max-height: 360px; overflow: auto; }
 .cr-fix-all { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 0 0 6px; }
 .cr-fix-all p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); max-width: 60ch; }
 .cr-fix-all form { margin: 0; flex: none; }

@@ -4,7 +4,7 @@
  * while it is written or fixed.
  */
 
-import { act, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
 import { CodeReviewHome } from "@/screens/code-review/home"
 import { CodeReviewRepository } from "@/screens/code-review/repository"
 import { CodeReviewReport, FIX_POLL_MS, REPORT_POLL_MS } from "@/screens/code-review/report"
@@ -185,6 +185,22 @@ describe("report", () => {
     const { container } = render(<CodeReviewReport {...props} />)
     expect(await screen.findByText("The branch could not be read.")).toBeInTheDocument()
     expect(container.querySelector('input[name="branch"][value="main"]')).not.toBeNull()
+  })
+
+  test("a change to apply by hand shows as a code block with a button that copies it", async () => {
+    const diff = "--- a/.github/workflows/ci.yml\n+++ b/.github/workflows/ci.yml\n@@ -1,2 +1,4 @@\n on: push\n+permissions:\n+  contents: read\n jobs:"
+    const note = `GitHub refused the workflow change.\n\nThe change, to apply by hand:\n\n\`\`\`diff\n${diff}\n\`\`\``
+    const fixes = [reportFix({ pull: null, outcomes: [{ findingId: "f1", status: "human", note }] })]
+    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } }, "GET /repos": { body: REPOS } })
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+    const { container } = render(<CodeReviewReport {...props} />)
+    const copy = await screen.findByRole("button", { name: es["cr.fix.copyDiff"] })
+    expect(container.querySelector(".cr-fix-note pre code")?.textContent).toContain("+permissions:")
+    expect(screen.getByText("GitHub refused the workflow change.")).toBeInTheDocument()
+    await act(async () => fireEvent.click(copy))
+    expect(writeText).toHaveBeenCalledWith(`${diff}\n`)
+    expect(await screen.findByRole("button", { name: es["cr.fix.copied"] })).toBeInTheDocument()
   })
 
   test("a finding left to a person can be sent again; without write access there are no buttons", async () => {

@@ -38,7 +38,7 @@ import {
   stepKey,
   usd,
 } from "@/lib/code-review-format"
-import { coveredFindings, findingFixStates, fixProgress, isActiveFix, outcomeCounts, reportFixProgress } from "@/lib/code-review-fixes"
+import { coveredFindings, findingFixStates, fixProgress, isActiveFix, isBlockNote, noteDiff, outcomeCounts, reportFixProgress } from "@/lib/code-review-fixes"
 import { inlineMarkdown, markdown } from "@/lib/code-review-markdown"
 import { repoPath, withNotice, type Notice } from "@/lib/code-review-paths"
 import type { FixOutcomeStatus, ProjectReport, ReportFix, ReportResponse, WebUser } from "@/lib/code-review-types"
@@ -62,6 +62,33 @@ export type CodeReviewReportProps = {
 }
 
 type Loaded = { user: WebUser; csrf: string | null; data: ReportResponse; canWrite: boolean }
+
+/** A note with paragraphs or a diff to apply by hand, and a button that copies the diff. */
+function FixNote({ note }: { note: string }) {
+  const { t } = useI18n()
+  const [copied, setCopied] = useState(false)
+  const diff = noteDiff(note)
+  async function copy() {
+    if (!diff) return
+    try {
+      await navigator.clipboard.writeText(diff)
+    } catch {
+      // Some browsers refuse outside a user gesture; the diff stays selectable.
+    }
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1500)
+  }
+  return (
+    <div className="cr-fix-note">
+      <Html className="cr-md" html={markdown(note)} />
+      {diff && (
+        <button className="btn-ghost btn-sm btn-inline" type="button" onClick={copy}>
+          {copied ? t("cr.fix.copied") : t("cr.fix.copyDiff")}
+        </button>
+      )}
+    </div>
+  )
+}
 
 export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: CodeReviewReportProps) {
   const { t, lang } = useI18n()
@@ -427,7 +454,7 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
                                 ))}
                               {fixState?.kind === "outcome" && <span className="tag">{t(`cr.fix.outcome.${fixState.status}`)}</span>}
                               {fixState?.kind === "error" && <span className="tag">{t("cr.fix.error")}</span>}
-                              {note && <Html as="span" className="note" html={inlineMarkdown(note)} />}
+                              {note && !isBlockNote(note) && <Html as="span" className="note" html={inlineMarkdown(note)} />}
                               {fixState?.kind === "error" && fixState.error && <span className="note">{fixState.error}</span>}
                             </div>
                             {sendable && (
@@ -441,6 +468,7 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
                             )}
                           </div>
                         )}
+                        {note && isBlockNote(note) && <FixNote note={note} />}
                       </div>
                     )
                   })}

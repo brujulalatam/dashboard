@@ -1102,6 +1102,8 @@ export const en: Es = {
   "cr.fix.outcome.human": "Left to a person",
   "cr.fix.outcome.not-a-problem": "Not a problem",
   "cr.fix.outcome.failed": "Not changed",
+  "cr.fix.copyDiff": "Copy the change",
+  "cr.fix.copied": "Copied",
   "cr.fixes.title": "Fixes",
   "cr.fixes.all": "All open findings ({count})",
   "cr.fixes.progress": "Fixing, part {part} of {parts}",
