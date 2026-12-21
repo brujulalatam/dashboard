@@ -17,6 +17,7 @@ import { OrbitIcon } from "@/components/orbit-icon"
 import { BrujulaWordmark } from "@/components/logo/BrujulaWordmark"
 import type { IconName } from "@/components/px"
 import { LangSwitch } from "@/components/lang-switch"
+import { ThemeSwitch } from "@/components/theme-switch"
 import { EscrowBar } from "@/components/escrow-bar"
 import { TestnetWallet } from "@/components/testnet-wallet"
 import { localDemo, testnetPreview } from "@/lib/local-demo"
@@ -253,6 +254,7 @@ export function AppShell({ address, children }: { address: string | null; childr
             {current ? t(current.key) : t("nav.agents")}
           </div>
           <div className="top-actions">
+            <ThemeSwitch />
             <LangSwitch />
             <span className="status-pill"><i aria-hidden="true" /> {mainnet ? "Mainnet" : NETWORK}</span>
             {mainnet ? null : testnetPreview ? <TestnetWallet /> : address ? (

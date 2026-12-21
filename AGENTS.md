@@ -33,3 +33,6 @@ the backend repository (`docs/ARCHITECTURE.md`: Contract A for the marketplace, 
 - Form posts need a same-origin request; behind a proxy that means `X-Forwarded-Host`/`-Proto` for the host in
   `PUBLIC_APP_URL`.
 - The landing shares the `lang` cookie on `agentbrujula.com`; switching language here writes it there too.
+- Theme: `brujula_theme` (`light` | `dark` | `system`, not httpOnly) is read by `BaseLayout` into
+  `<html data-theme>`; "system" sets no attribute. Colours that change with the theme go in
+  `src/styles/theme.css` as `light-dark(light, dark)`, never as hardcoded light values elsewhere.

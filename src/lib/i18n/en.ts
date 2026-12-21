@@ -23,6 +23,10 @@ export const en: Es = {
   "common.collapse": "Hide",
   "common.unavailable": "Unavailable",
   "common.language": "Language",
+  "common.theme": "Theme",
+  "common.themeLight": "Light",
+  "common.themeDark": "Dark",
+  "common.themeSystem": "Match the system",
 
   // ── Navigation ────────────────────────────────────────────────────────
   "nav.agents": "Agents",

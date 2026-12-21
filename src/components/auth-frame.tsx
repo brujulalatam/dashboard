@@ -15,6 +15,7 @@ import { Norte } from "@/components/norte"
 import { BrujulaWordmark } from "@/components/logo/BrujulaWordmark"
 import { BrandLines } from "@/components/logo/BrandLines"
 import { LangSwitch } from "@/components/lang-switch"
+import { ThemeSwitch } from "@/components/theme-switch"
 import { useI18n } from "@/lib/i18n"
 import { NETWORK_LABEL, landingUrl } from "@/lib/env"
 
@@ -66,7 +67,10 @@ export function AuthFrame({ children }: { children: ReactNode }) {
             <Link href={localDemo ? "/agentes" : landingUrl("/")} className="back-action" style={{ margin: 0, textDecoration: "none" }}>
               ← {t("common.home")}
             </Link>
-            <LangSwitch />
+            <div style={{ display: "flex", gap: 8 }}>
+              <ThemeSwitch />
+              <LangSwitch />
+            </div>
           </div>
           {children}
         </div>
