@@ -179,3 +179,22 @@ export function apiFetch(routes: Record<string, Route>) {
   }
   return { fetch: fetcher as typeof fetch, calls }
 }
+
+/**
+ * A browser `fetch` for the screens: answers `"<METHOD> <path>"` keys (path
+ * after `/api/code-review`) and records every call; anything else is a 404.
+ */
+export function browserFetch(routes: Record<string, Route>) {
+  const calls: { method: string; path: string }[] = []
+  const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "http://localhost:3002")
+    const method = (init?.method ?? "GET").toUpperCase()
+    const path = url.pathname.replace(/^\/api\/code-review/, "")
+    calls.push({ method, path })
+    const route = routes[`${method} ${path}`]
+    const answer = typeof route === "function" ? route(init) : route
+    if (!answer) return Response.json({ error: "not-found" }, { status: 404 })
+    return Response.json(answer.body ?? null, { status: answer.status ?? 200 })
+  }
+  return { fetch: fetcher as typeof fetch, calls }
+}
