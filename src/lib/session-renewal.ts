@@ -68,6 +68,9 @@ export function storeSession(cookies: AstroCookies, token: string, refreshToken?
     if (!refresh.ok) return refresh
     if (refresh.session.address !== access.session.address) return { ok: false, reason: "malformed" }
     cookies.set(REFRESH_COOKIE, refreshToken, cookieOptions(refresh.session.expiresAt))
+  } else if (cookies.get(REFRESH_COOKIE)?.value !== undefined) {
+    // A token stored on its own starts a session without renewal; a leftover refresh token belongs to an earlier one.
+    cookies.set(REFRESH_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: isProduction(), path: "/", maxAge: 0 })
   }
   cookies.set(SESSION_COOKIE, token, cookieOptions(access.session.expiresAt))
   return access

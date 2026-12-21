@@ -28,10 +28,13 @@ async function requireSession(cookies: AstroCookies): Promise<{ token: string } 
   if (renewal.status === "fresh" || renewal.status === "renewed") return { token: renewal.token }
   const result = verifySession(cookies.get(SESSION_COOKIE)?.value)
   const reason = result.ok ? "no_session" : result.reason
+  // A renewal another request is doing, or an API that did not answer, is not a signed-out person.
+  const transient = reason !== "no_secret" && (renewal.status === "busy" || renewal.status === "unavailable")
+  const status = reason === "no_secret" ? 500 : transient ? (renewal.status === "busy" ? 409 : 503) : 401
   return {
     error: Response.json(
-      { error: "necesitás una sesión", reason },
-      { status: reason === "no_secret" ? 500 : 401 },
+      { error: "necesitás una sesión", reason: transient ? renewal.status : reason },
+      { status },
     ),
   }
 }
