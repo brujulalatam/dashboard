@@ -33,6 +33,7 @@ const SECTIONS: { href: string; key: Key; icon: IconName }[] = [
   { href: "/escrows", key: "nav.escrows", icon: "lock" },
   { href: "/verify", key: "nav.verify", icon: "shield" },
   { href: "/hire", key: "nav.hire", icon: "spark" },
+  { href: "/mainnet", key: "nav.mainnet", icon: "globe" },
   { href: "/code-review", key: "nav.codeReview", icon: "eye" },
 ]
 

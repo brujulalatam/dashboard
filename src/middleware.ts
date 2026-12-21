@@ -20,6 +20,7 @@ import { defineMiddleware } from "astro:middleware"
 import { MARKETPLACE_URL, MCP_META_URL } from "@/lib/env"
 import { SESSION_COOKIE } from "@/lib/session"
 import { HORIZON_URL } from "@/lib/stellar-env"
+import { MAINNET } from "@/lib/mainnet/config"
 
 /**
  * Only the application's own screens.
@@ -69,7 +70,8 @@ function origin(value: string): string {
  */
 function contentSecurityPolicy(): string {
   const cosmos = origin(import.meta.env.PUBLIC_COSMOS_API?.trim() || "https://api.cosmospay.lat/cosmos-api")
-  const connect = ["'self'", "https://soroban-testnet.stellar.org", MCP_META_URL, MARKETPLACE_URL, HORIZON_URL, cosmos, "https://friendbot.stellar.org"]
+  // The mainnet screen (/mainnet) reads and sends through a mainnet Soroban RPC.
+  const connect = ["'self'", "https://soroban-testnet.stellar.org", MCP_META_URL, MARKETPLACE_URL, HORIZON_URL, cosmos, "https://friendbot.stellar.org", origin(MAINNET.rpcUrl)]
   return [
     "default-src 'self'",
     `connect-src ${connect.filter(Boolean).join(" ")}`,
