@@ -28,7 +28,8 @@
 /* A custom property takes any value, so a browser without light-dark() would
    keep it as written and every var() using it would resolve to nothing. Behind
    @supports, such a browser keeps the light tokens of the sheets above. The
-   rules below need no guard: there an unknown value drops the declaration. */
+   rules below sit behind the same guard: a var() inside light-dark() parses
+   everywhere but is invalid at computed-value time, which resets the property. */
 @supports (color: light-dark(#000, #fff)) {
   :root {
     --paper: light-dark(#f4f6fb, #0a0d1c);
@@ -48,6 +49,7 @@
   }
 }
 
+@supports (color: light-dark(#000, #fff)) {
 ::selection { background: light-dark(var(--ink), #3a4d8c); color: #fff; }
 
 /* ── Frames ─────────────────────────────────────────────────────────── */
@@ -107,10 +109,12 @@
 .status-Refunded { background: light-dark(#fff2df, #3a2a12); color: light-dark(#86501b, #f1c27f); }
 .status-Released,
 .status-Resolved { background: light-dark(#e6f6ee, #0f3229); color: light-dark(#126245, #7ddbb1); }
+}
 
 /* ── Long-form text ─────────────────────────────────────────────────────
    The typography plugin's palette is not a colour token, so in dark it
    switches to its own inverted palette. Written for both ways to be dark. */
+@supports (color: light-dark(#000, #fff)) {
 :root[data-theme="dark"] .prose {
   --tw-prose-body: var(--tw-prose-invert-body);
   --tw-prose-headings: var(--tw-prose-invert-headings);
@@ -130,6 +134,8 @@
   --tw-prose-th-borders: var(--tw-prose-invert-th-borders);
   --tw-prose-td-borders: var(--tw-prose-invert-td-borders);
 }
+}
+@supports (color: light-dark(#000, #fff)) {
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .prose {
     --tw-prose-body: var(--tw-prose-invert-body);
@@ -150,4 +156,5 @@
     --tw-prose-th-borders: var(--tw-prose-invert-th-borders);
     --tw-prose-td-borders: var(--tw-prose-invert-td-borders);
   }
+}
 }
