@@ -9,13 +9,21 @@ vi.mock("@/lib/wallet", () => ({
 // Exact challenge parsing and network binding are covered by marketplace-network.test.ts.
 vi.mock("@/lib/sep53", () => ({ signInMessage: () => "challenge" }))
 
+/** What `/api/session/refresh` answers: by default there is no session to resume. */
+let cookieSession: { address: string; token: string; expires_in: number } | null = null
+
 const request = vi.fn(async (url: string, init?: RequestInit) => {
   if (url.includes("/sep53-challenge?")) return Response.json({})
-  if (url.endsWith("/api/auth/session")) return Response.json({ token: "fixture", expires_in: 3600 })
+  if (url.endsWith("/api/auth/session"))
+    return Response.json({ token: "fixture", expires_in: 3600, refresh_token: "refresh-fixture" })
+  if (url === "/api/session/refresh")
+    return cookieSession ? Response.json(cookieSession) : Response.json({ address: null }, { status: 401 })
   if (url === "/api/session" && init?.method === "DELETE") return new Response(null, { status: 204 })
   if (url === "/api/session") return Response.json({ address: "GCLIENT" })
   throw Error("Unexpected request")
 })
+
+const calls = (path: string) => request.mock.calls.filter(([url]) => url === path || String(url).endsWith(path))
 
 beforeEach(() => {
   vi.stubGlobal("fetch", request)
@@ -28,6 +36,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
   sessionStorage.clear()
+  cookieSession = null
 })
 
 it("shares one signature and reuses the session without a saved wallet", async () => {
@@ -35,7 +44,12 @@ it("shares one signature and reuses the session without a saved wallet", async (
   expect(headers).toEqual(["Bearer fixture", "Bearer fixture"])
   await expect(getWalletAuthHeader()).resolves.toBe("Bearer fixture")
   expect(signMessage).toHaveBeenCalledExactlyOnceWith("challenge", "GCLIENT")
-  expect(request).toHaveBeenCalledTimes(3)
+  // One resume (no session yet), the challenge, the exchange and the cookie.
+  expect(request).toHaveBeenCalledTimes(4)
+  expect(JSON.parse(String(calls("/api/session").at(-1)?.[1]?.body))).toEqual({
+    token: "fixture",
+    refresh_token: "refresh-fixture",
+  })
 })
 
 it("does not reuse a cached session for another extension account", async () => {
@@ -53,7 +67,7 @@ it("stops before exchanging a signature if the extension account changes", async
   })
   await expect(getWalletAuthHeader()).rejects.toThrow("Wallet changed")
   expect(signMessage).toHaveBeenCalledOnce()
-  expect(request).toHaveBeenCalledTimes(1)
+  expect(request).toHaveBeenCalledTimes(2)
 })
 
 it("does not revive a session cleared during a pending signature", async () => {
@@ -62,7 +76,7 @@ it("does not revive a session cleared during a pending signature", async () => {
     return "signed"
   })
   await expect(getWalletAuthHeader()).rejects.toThrow("Wallet changed")
-  expect(request).toHaveBeenCalledTimes(2)
+  expect(request).toHaveBeenCalledTimes(3)
   expect(sessionStorage.length).toBe(0)
 })
 
@@ -125,7 +139,8 @@ it("joins an in-flight signature when another request receives a 401", async () 
   expect(responses.map((r) => r.status)).toEqual([200, 200])
   expect(headers).toEqual(["Bearer fixture", "Bearer fixture", "Bearer fresh", "Bearer fresh"])
   expect(signMessage).toHaveBeenCalledOnce()
-  expect(request.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(1)
+  // Renewing never deletes the cookie: a cancelled signature must not sign anyone out.
+  expect(request.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(0)
 })
 
 it.each(["fresh", "fixture"])(
@@ -156,3 +171,62 @@ it("never replays a rejected request under a different wallet", async () => {
   expect(headers).toHaveLength(1)
   expect(signMessage).not.toHaveBeenCalled()
 })
+
+it("resumes the cookie session in a new tab without asking the wallet", async () => {
+  cookieSession = { address: "GCLIENT", token: "from-cookie", expires_in: 3000 }
+  await expect(getWalletAuthHeader()).resolves.toBe("Bearer from-cookie")
+  await expect(getWalletAuthHeader()).resolves.toBe("Bearer from-cookie")
+  expect(signMessage).not.toHaveBeenCalled()
+  expect(calls("/api/session/refresh")).toHaveLength(1)
+})
+
+it("never resumes another wallet's session", async () => {
+  cookieSession = { address: "GOTHER", token: "theirs", expires_in: 3000 }
+  await expect(getWalletAuthHeader()).resolves.toBe("Bearer fixture")
+  expect(signMessage).toHaveBeenCalledOnce()
+})
+
+it("a sign-in asked for on purpose always signs", async () => {
+  cookieSession = { address: "GCLIENT", token: "from-cookie", expires_in: 3000 }
+  await expect(getWalletAuthHeader(true)).resolves.toBe("Bearer fixture")
+  expect(signMessage).toHaveBeenCalledOnce()
+  expect(calls("/api/session/refresh")).toHaveLength(0)
+})
+
+it("on a 401 takes the renewed session from the cookie, without a signature", async () => {
+  await getWalletAuthHeader()
+  vi.clearAllMocks()
+  cookieSession = { address: "GCLIENT", token: "renewed", expires_in: 3600 }
+  const headers: string[] = []
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url !== "/protected") return request(url, init)
+    const auth = new Headers(init.headers).get("Authorization")!
+    headers.push(auth)
+    return new Response(null, { status: auth === "Bearer fixture" ? 401 : 200 })
+  })
+  expect((await walletAuthFetch("/protected")).status).toBe(200)
+  expect(headers).toEqual(["Bearer fixture", "Bearer renewed"])
+  expect(signMessage).not.toHaveBeenCalled()
+  expect(request.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(0)
+})
+
+it("signs again when the cookie only has the token the API just refused", async () => {
+  await getWalletAuthHeader()
+  vi.clearAllMocks()
+  cookieSession = { address: "GCLIENT", token: "fixture", expires_in: 3600 }
+  vi.mocked(signMessage).mockResolvedValue("signed")
+  let refused = false
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/api/auth/session")) return Response.json({ token: "signed-again", expires_in: 3600 })
+    if (url !== "/protected") return request(url, init)
+    const auth = new Headers(init.headers).get("Authorization")
+    if (auth === "Bearer fixture" && !refused) {
+      refused = true
+      return new Response(null, { status: 401 })
+    }
+    return new Response(null, { status: auth === "Bearer signed-again" ? 200 : 401 })
+  })
+  expect((await walletAuthFetch("/protected")).status).toBe(200)
+  expect(signMessage).toHaveBeenCalledOnce()
+})
+

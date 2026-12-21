@@ -22,6 +22,7 @@ import { TestnetWallet } from "@/components/testnet-wallet"
 import { localDemo, testnetPreview } from "@/lib/local-demo"
 import { getProfile, signOut } from "@/lib/account"
 import { prepareWallet } from "@/lib/marketplace"
+import { isFresh, readCachedBalance, writeCachedBalance } from "@/lib/balance-cache"
 import { useI18n, type Key } from "@/lib/i18n"
 import { EXPLORER_URL, NETWORK_LABEL, landingUrl } from "@/lib/env"
 
@@ -104,9 +105,18 @@ export function AppShell({ address, children }: { address: string | null; childr
         window.removeEventListener("escrow:changed", refresh)
       }
     }
+    // The last balance shows at once; the API is asked again only when it is
+    // old, since it allows a few calls an hour (`@/lib/balance-cache`).
+    const cached = readCachedBalance(address)
+    if (cached) setBalance(cached.value)
+    if (isFresh(cached)) return
     prepareWallet(address)
-      .then((r) => !cancelled && setBalance(r.usdc_balance_display ?? "0"))
-      .catch(() => !cancelled && setBalance(""))
+      .then((r) => {
+        const value = r.usdc_balance_display ?? "0"
+        writeCachedBalance(address, value)
+        if (!cancelled) setBalance(value)
+      })
+      .catch(() => !cancelled && setBalance(cached?.value ?? ""))
     return () => {
       cancelled = true
     }

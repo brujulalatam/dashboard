@@ -6,9 +6,13 @@
  *
  * Current design:
  *   1. First protected call: exchange a signed challenge for a 1-hour JWT
- *      (POST /api/auth/session). Cache in sessionStorage.
+ *      and a refresh token (POST /api/auth/session). The dashboard server
+ *      keeps both in httpOnly cookies; the JWT is cached in sessionStorage.
  *   2. Subsequent calls: return cached `Bearer <jwt>` — zero Freighter prompts.
- *   3. On 401, share a renewal for the rejected session and retry once.
+ *   3. No cached JWT (a new tab, the hour is over) or a 401: first ask our
+ *      server for the session's current JWT (POST /api/session/refresh, which
+ *      renews it with the refresh token when needed). Only when there is no
+ *      session left does the wallet sign again. Retry once.
  *
  * Cache scope: sessionStorage (cleared on tab close). JWT expiry honored
  * with a 30-second safety margin to avoid mid-request expiry.
@@ -67,6 +71,35 @@ async function removeSession(): Promise<void> {
   await fetch("/api/session", { method: "DELETE" }).catch(() => {});
 }
 
+const RESUME_LOCK = "brujula-session-resume";
+
+/**
+ * The JWT of the session the cookies hold, renewed by our server when it
+ * needs it, or null when there is none for this wallet. One tab at a time
+ * (Web Locks), so two tabs never spend the same refresh token.
+ */
+async function resume(publicKey: string): Promise<{ token: string; expiresIn: number } | null> {
+  const ask = async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await fetch("/api/session/refresh", { method: "POST", cache: "no-store" }).catch(() => null);
+      // 409: another request renewed it a moment ago; its cookies arrive shortly.
+      if (response?.status === 409 && attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        continue;
+      }
+      if (!response?.ok) return null;
+      const body = (await response.json().catch(() => null)) as { address?: unknown; token?: unknown; expires_in?: unknown } | null;
+      if (body?.address !== publicKey || typeof body.token !== "string" || !body.token) return null;
+      const expiresIn = Number(body.expires_in);
+      if (!Number.isSafeInteger(expiresIn) || expiresIn <= EXPIRY_SAFETY_MARGIN_SECONDS) return null;
+      return { token: body.token, expiresIn };
+    }
+    return null;
+  };
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  return locks ? locks.request(RESUME_LOCK, ask) : ask();
+}
+
 // Inflight exchange dedupe: if N concurrent calls hit a cold cache, they
 // all await the same Freighter prompt instead of triggering N prompts.
 const exchanges = new Map<string, Promise<string>>();
@@ -102,11 +135,12 @@ async function exchange(publicKey: string, assertCurrent: () => Promise<void>): 
     });
   const result = await post(MARKETPLACE_API + "/api/auth/session", { publicKey, message, signature });
   if (!result.ok) throw new Error("Stellar session HTTP " + result.status);
-  const { token, expires_in } = await result.json();
+  const { token, expires_in, refresh_token } = await result.json();
   if (!token || typeof token !== "string" || !Number.isSafeInteger(expires_in) || expires_in <= 0)
     throw new Error("Invalid Stellar session");
   await assertCurrent();
-  const cookie = await post("/api/session", { token });
+  // The refresh token goes straight to our server's httpOnly cookie and is not kept here.
+  const cookie = await post("/api/session", typeof refresh_token === "string" ? { token, refresh_token } : { token });
   if (!cookie.ok || (await cookie.json()).address !== publicKey)
     throw new Error("Dashboard session could not be established");
   await assertCurrent();
@@ -161,11 +195,19 @@ async function authorize(forceLogin: boolean, rejected?: Authorization): Promise
 
   let pending = exchanges.get(publicKey);
   if (!pending) {
-    // Share cookie removal as well as signing. A delayed DELETE could erase the new cookie.
+    // Share the resume as well as signing. The cookie is never removed here: a
+    // failed or cancelled signature must not sign anyone out, and a successful
+    // one replaces it.
     const start = async () => {
-      if (renew) {
-        await removeSession();
+      if (!forceLogin) {
+        const current = await resume(publicKey);
         await assertCurrent();
+        // A JWT the API just refused is no use again: sign instead.
+        if (current && !(renew && rejected?.header === "Bearer " + current.token)) {
+          sessionStorage.setItem(ADDRESS_KEY, publicKey);
+          setCachedToken(current.token, current.expiresIn);
+          return current.token;
+        }
       }
       return exchange(publicKey, assertCurrent);
     };

@@ -25,7 +25,8 @@ the backend repository (`docs/ARCHITECTURE.md`: Contract A for the marketplace, 
 ## Gotchas
 
 - `PUBLIC_*` values are inlined at build time: changing one needs a rebuild (Docker build args).
-- Cookies: `brujula_session` (wallet session, API token), `brujula_code_review` (GitHub session for code
+- Cookies: `brujula_session` (wallet session, API token, an hour), `brujula_refresh` (the session's refresh
+  token, renews `brujula_session` without the wallet: `src/lib/session-renewal.ts`), `brujula_code_review` (GitHub session for code
   review) and `brujula_cr_nonce` (the sign-in nonce, only on `/code-review/auth`). All httpOnly; the browser
   reaches the API through `/api/profile` and `/api/pm`.
 - Every "Sign in with GitHub" link goes to `/code-review/auth/start` (`signInUrl`), never to the API directly.

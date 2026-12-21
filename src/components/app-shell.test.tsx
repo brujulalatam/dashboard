@@ -68,4 +68,18 @@ describe("AppShell", () => {
     expect(getProfile).toHaveBeenCalled();
     expect(prepareWallet).toHaveBeenCalled();
   });
+
+  test("the balance is asked for once per while, not on every screen", async () => {
+    const address = "GBALANCE234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJ";
+    localStorage.clear();
+    const first = render(<AppShell address={address}><p>x</p></AppShell>);
+    await vi.waitFor(() => expect(localStorage.length).toBeGreaterThan(0));
+    first.unmount();
+    vi.mocked(prepareWallet).mockClear();
+
+    render(<AppShell address={address}><p>y</p></AppShell>);
+    expect(prepareWallet).not.toHaveBeenCalled();
+    expect(await screen.findByText("5", { exact: false })).toBeInTheDocument();
+    localStorage.clear();
+  });
 });

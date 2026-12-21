@@ -43,7 +43,10 @@ it.each(["public", "testnet"])(
     ]
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => Response.json(responses.shift())),
+      // No session in the cookies to resume, so every sign-in reaches the wallet.
+      vi.fn(async (url: string) =>
+        url === "/api/session/refresh" ? Response.json({ address: null }, { status: 401 }) : Response.json(responses.shift()),
+      ),
     )
     await expect(getWalletAuthHeader()).rejects.toThrow("Invalid")
     expect(signMessage).not.toHaveBeenCalled()

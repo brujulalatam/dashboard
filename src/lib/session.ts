@@ -23,8 +23,17 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto"
 
+const DEMO_IDENTITY = import.meta.env.DEV && import.meta.env.PUBLIC_LOCAL_IDENTITY === "1"
+
 /** Same cookie name the session route sets. */
-export const SESSION_COOKIE = import.meta.env.DEV && import.meta.env.PUBLIC_LOCAL_IDENTITY === "1" ? "brujula_demo_session" : "brujula_session"
+export const SESSION_COOKIE = DEMO_IDENTITY ? "brujula_demo_session" : "brujula_session"
+
+/**
+ * The refresh token of the session (`typ: refresh`), httpOnly too. It renews the
+ * access token in `SESSION_COOKIE` without the wallet (`@/lib/session-renewal`)
+ * and is never sent anywhere but our own server and, from there, the API.
+ */
+export const REFRESH_COOKIE = DEMO_IDENTITY ? "brujula_demo_refresh" : "brujula_refresh"
 
 export type Session = {
   /** The Stellar address that signed the challenge. */
@@ -77,6 +86,15 @@ function secret(): string | null {
  * wrap this in try/catch will eventually forget to.
  */
 export function verifySession(token: string | undefined | null): SessionResult {
+  return verifyToken(token, "access")
+}
+
+/** Verify a refresh token: same checks, and it must be one (`typ: refresh`). */
+export function verifyRefreshToken(token: string | undefined | null): SessionResult {
+  return verifyToken(token, "refresh")
+}
+
+function verifyToken(token: string | undefined | null, kind: "access" | "refresh"): SessionResult {
   if (!token) return { ok: false, reason: "no_session" }
 
   const key = secret()
@@ -97,12 +115,15 @@ export function verifySession(token: string | undefined | null): SessionResult {
   if (given.length !== expected.length) return { ok: false, reason: "bad_signature" }
   if (!timingSafeEqual(given, expected)) return { ok: false, reason: "bad_signature" }
 
-  let payload: { sub?: unknown; exp?: unknown }
+  let payload: { sub?: unknown; exp?: unknown; typ?: unknown }
   try {
     payload = JSON.parse(base64urlToBuffer(payloadB64).toString("utf8"))
   } catch {
     return { ok: false, reason: "malformed" }
   }
+  if (!payload || typeof payload !== "object") return { ok: false, reason: "malformed" }
+  // A refresh token renews a session and is never one; an access token never renews.
+  if (kind === "access" ? payload.typ !== undefined : payload.typ !== "refresh") return { ok: false, reason: "malformed" }
 
   const exp = typeof payload.exp === "number" ? payload.exp : 0
   // Checked after the signature: an expired token whose signature is forged

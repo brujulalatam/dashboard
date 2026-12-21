@@ -20,17 +20,21 @@
 import type { APIRoute, AstroCookies } from "astro"
 import { apiInternalUrl } from "@/lib/server-env"
 import { SESSION_COOKIE, verifySession } from "@/lib/session"
+import { renewSession } from "@/lib/session-renewal"
 
-/** The session, or the response to send instead. */
-function requireSession(cookies: AstroCookies): { token: string } | { error: Response } {
-  const token = cookies.get(SESSION_COOKIE)?.value
-  const result = verifySession(token)
-  if (result.ok && token) return { token }
+/** The session, renewed when it needs it, or the response to send instead. */
+async function requireSession(cookies: AstroCookies): Promise<{ token: string } | { error: Response }> {
+  const renewal = await renewSession(cookies)
+  if (renewal.status === "fresh" || renewal.status === "renewed") return { token: renewal.token }
+  const result = verifySession(cookies.get(SESSION_COOKIE)?.value)
   const reason = result.ok ? "no_session" : result.reason
+  // A renewal another request is doing, or an API that did not answer, is not a signed-out person.
+  const transient = reason !== "no_secret" && (renewal.status === "busy" || renewal.status === "unavailable")
+  const status = reason === "no_secret" ? 500 : transient ? (renewal.status === "busy" ? 409 : 503) : 401
   return {
     error: Response.json(
-      { error: "necesitás una sesión", reason },
-      { status: reason === "no_secret" ? 500 : 401 },
+      { error: "necesitás una sesión", reason: transient ? renewal.status : reason },
+      { status },
     ),
   }
 }
@@ -46,7 +50,7 @@ async function forward(token: string, init?: RequestInit): Promise<Response> {
 }
 
 export const GET: APIRoute = async ({ cookies }) => {
-  const session = requireSession(cookies)
+  const session = await requireSession(cookies)
   if ("error" in session) return session.error
   try {
     return await forward(session.token)
@@ -59,7 +63,7 @@ export const GET: APIRoute = async ({ cookies }) => {
 }
 
 export const POST: APIRoute = async ({ request, cookies }) => {
-  const session = requireSession(cookies)
+  const session = await requireSession(cookies)
   if ("error" in session) return session.error
 
   let body: unknown
