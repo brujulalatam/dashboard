@@ -3,6 +3,14 @@ import { codeReviewData } from "@/lib/code-review-client"
 
 const CACHE_KEY = "brujula:admin-pending"
 
+function storage<T>(run: () => T): T | undefined {
+  try {
+    return run()
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * How many people wait to be approved, for an admin; null for everyone else.
  *
@@ -16,20 +24,20 @@ export function useAdminPending(): number | null {
 
   useEffect(() => {
     if (document.documentElement.dataset.github === undefined) {
-      sessionStorage.removeItem(CACHE_KEY)
+      storage(() => sessionStorage.removeItem(CACHE_KEY))
       return
     }
-    const cached = sessionStorage.getItem(CACHE_KEY)
+    const cached = storage(() => sessionStorage.getItem(CACHE_KEY)) ?? null
     const cachedCount = cached === null ? NaN : Number(cached)
     if (Number.isInteger(cachedCount) && cachedCount >= 0) setPending(cachedCount)
-    else sessionStorage.removeItem(CACHE_KEY)
+    else storage(() => sessionStorage.removeItem(CACHE_KEY))
     const controller = new AbortController()
     codeReviewData
       .me(controller.signal)
       .then(({ access }) => {
         setPending(access.admin ? access.pending : null)
-        if (access.admin) sessionStorage.setItem(CACHE_KEY, String(access.pending))
-        else sessionStorage.removeItem(CACHE_KEY)
+        if (access.admin) storage(() => sessionStorage.setItem(CACHE_KEY, String(access.pending)))
+        else storage(() => sessionStorage.removeItem(CACHE_KEY))
       })
       .catch(() => {
         // The menu keeps what it had; every screen reports its own failures.
