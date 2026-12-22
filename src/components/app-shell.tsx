@@ -66,6 +66,8 @@ export function AppShell({ address, children }: { address: string | null; childr
   const pathname = usePathname()
   // The registry has its own wallet and always uses the public Stellar network.
   const mainnet = isSectionActive("/mainnet", pathname)
+  // Entered with GitHub and free of charge: nothing here asks a visitor for a wallet.
+  const noWallet = mainnet || isSectionActive("/pm", pathname) || isSectionActive("/code-review", pathname)
   const router = useRouter()
   const [name, setName] = useState("")
   // null = not asked yet, "" = the lookup failed, else the figure.
@@ -188,7 +190,7 @@ export function AppShell({ address, children }: { address: string | null; childr
             </div>
           </div>
         )}
-        {!mainnet && !address && !testnetPreview && (
+        {!noWallet && !address && !testnetPreview && (
           <div className="side-foot">
             <GuestBox pathname={pathname} />
           </div>
@@ -269,7 +271,7 @@ export function AppShell({ address, children }: { address: string | null; childr
             <span className="status-pill"><i aria-hidden="true" /> {mainnet ? "Mainnet" : NETWORK}</span>
             {mainnet ? null : testnetPreview ? <TestnetWallet /> : address ? (
               <span className="avatar" title={name || short}>{initial}</span>
-            ) : (
+            ) : noWallet ? null : (
               <Link
                 href={`/login?volver=${encodeURIComponent(pathname)}`}
                 className="btn-primary btn-sm"

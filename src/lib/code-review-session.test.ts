@@ -94,6 +94,7 @@ describe("notices", () => {
   test("API failures map to notices", () => {
     expect(noticeForError(401, "unauthorized")).toBe("session-ended")
     expect(noticeForError(403, "no-write")).toBe("no-write")
+    expect(noticeForError(403, "installation-not-approved")).toBe("installation-not-approved")
     expect(noticeForError(404, "not-found")).toBe("not-found")
     expect(noticeForError(429, "rate-limited")).toBe("rate-limited")
     expect(noticeForError(400, "invalid-branch")).toBe("invalid-branch")

@@ -5,6 +5,7 @@
  * has not approved sees that they are on the waitlist instead of the list.
  */
 
+import { WaitlistPanel } from "@/components/access-closed"
 import { CrNotice, GitHubAccount, LoadError, SignInPanel, SkeletonAccount, SkeletonRows } from "@/components/code-review/ui"
 import { CodeReviewLoadError, codeReviewData, loadNotice } from "@/lib/code-review-client"
 import { githubLink } from "@/lib/code-review-format"
@@ -66,19 +67,7 @@ export function CodeReviewHome({ signedIn, notice, path }: CodeReviewHomeProps) 
       {listing && state.status === "loading" && <SkeletonRows rows={4} />}
       {listing && state.status === "error" && <LoadError onRetry={reload} />}
 
-      {waiting && (
-        <div className="state">
-          <p className="state-title">{t(blocked ? "cr.waitlist.blockedTitle" : "cr.waitlist.title")}</p>
-          <p className="state-hint">{t(blocked ? "cr.waitlist.blockedHint" : "cr.waitlist.hint")}</p>
-          {!blocked && (
-            <div className="state-actions">
-              <button className="btn-ghost btn-sm btn-inline" type="button" onClick={reload}>
-                {t("cr.waitlist.check")}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      {waiting && <WaitlistPanel blocked={blocked} onCheck={reload} />}
 
       {repos &&
         (repos.repos.length === 0 ? (

@@ -91,19 +91,19 @@ describe("waitlist", () => {
   test("someone waiting is told so, and gets in once approved", async () => {
     useApi({ "GET /me": me({ status: "pending" }), "GET /repos": NOT_APPROVED })
     const { container } = render(<CodeReviewHome signedIn notice={null} path="/code-review" />)
-    expect(await screen.findByText(es["cr.waitlist.title"])).toBeInTheDocument()
+    expect(await screen.findByText(es["access.pendingTitle"])).toBeInTheDocument()
     expect(container.querySelector('form[action="/code-review/logout"]')).not.toBeNull()
     expect(container.querySelector('a[href="/code-review/access"]')).toBeNull()
 
     useApi({ "GET /me": ME, "GET /repos": { body: REPOS } })
-    await act(async () => screen.getByRole("button", { name: es["cr.waitlist.check"] }).click())
+    await act(async () => screen.getByRole("button", { name: es["access.check"] }).click())
     expect(await screen.findByText("brujulalatam/notes")).toBeInTheDocument()
   })
 
   test("a blocked account is told it has no access", async () => {
     useApi({ "GET /me": me({ status: "blocked" }), "GET /repos": NOT_APPROVED })
     render(<CodeReviewHome signedIn notice={null} path="/code-review" />)
-    expect(await screen.findByText(es["cr.waitlist.blockedTitle"])).toBeInTheDocument()
+    expect(await screen.findByText(es["access.blockedTitle"])).toBeInTheDocument()
   })
 
   test("a repository link sends someone waiting to the waitlist message", async () => {

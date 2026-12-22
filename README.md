@@ -147,16 +147,20 @@ Renamed from the Next app: `NEXT_PUBLIC_API_URL` (mcp-meta) is `PUBLIC_MCP_META_
 
 - **Wallet session.** The API issues the session token; `POST /api/session` verifies it with
   `SESSION_TOKEN_SECRET` and keeps it in the httpOnly `brujula_session` cookie. `src/middleware.ts` sends
-  visitors without it from the paid screens (`/pm`, `/hire`, `/escrows`, …) to `/login?volver=…`; each page
-  then checks the token (`src/lib/app-session.ts`). `/agentes` and `/code-review` are public.
+  visitors without it from `/escrows` to `/login?volver=…`; the page then checks the token
+  (`src/lib/app-session.ts`). `/agentes` and `/code-review` are public.
+- **Waitlist.** Every screen that runs agents (`/pm`, `/hire`, `/debate`, `/deploy`, `/knowledge`) asks for the GitHub
+  sign-in of code review and an approved account (`src/lib/access-gate.ts`). `/pm` needs nothing else. The rest
+  also need a wallet, to pay: the server links it to the person (`POST /api/access/wallet`), and the API refuses
+  wallets of anyone who is not approved.
 - **Staying signed in.** The sign-in's refresh token goes in the httpOnly `brujula_refresh` cookie. When the
   hour-long token is gone or about to end, a page load (the middleware), `GET /api/session`, the proxies and
   `POST /api/session/refresh` renew both through the API (`src/lib/session-renewal.ts`), so moving between
   screens, opening a new tab or coming back after a break never asks for the wallet while the session lives
   (7 days by default). The page asks `POST /api/session/refresh` for its Bearer before asking the wallet
   (`src/lib/wallet-auth.ts`). Sign-out revokes the session at the API.
-- **Same-origin proxies.** `/api/profile` and `/api/pm` forward to the API with the cookie's token as
-  `Authorization: Bearer`, because the browser cannot read its own httpOnly cookie.
+- **Same-origin proxies.** `/api/profile` (wallet session) and `/api/pm` (GitHub session) forward to the API with
+  the cookie's token as `Authorization: Bearer`, because the browser cannot read its own httpOnly cookie.
 - **Code review access.** Anyone can sign in with GitHub, but they wait until an admin approves them on
   `/code-review/access` (admins are the backend's `CODE_REVIEW_ADMIN_IDS`; the API enforces all of it).
 - **Code review.** "Sign in with GitHub" goes to `/code-review/auth/start`, which puts a random nonce in the

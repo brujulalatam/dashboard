@@ -2,8 +2,8 @@
  * Brief → plan → revision.
  *
  * One screen, one vertical path, no payment. The agent runs through
- * `/api/pm`, a same-origin route that forwards to the API with the session
- * from the httpOnly cookie; the API holds mcp-meta's key and the per-wallet
+ * `/api/pm`, a same-origin route that forwards to the API with the GitHub
+ * session from the httpOnly cookie; the API holds mcp-meta's key and the per-person
  * limit, so the browser never sees either and there is no CORS in the way.
  *
  * Every version of the plan stays on screen. A revision produces the next one

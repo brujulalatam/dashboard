@@ -12,6 +12,7 @@ import * as SessionRefresh from "@/pages/api/session/refresh"
 import * as Profile from "@/pages/api/profile"
 import * as Pm from "@/pages/api/pm"
 import { requireAppSession } from "@/lib/app-session"
+import { CODE_REVIEW_COOKIE } from "@/lib/code-review-session"
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/session"
 import { isPageLoad } from "@/lib/session-renewal"
 import { isProtected, loginRedirect } from "@/middleware"
@@ -242,17 +243,30 @@ describe("/api/profile", () => {
 })
 
 describe("/api/pm", () => {
+  const SAME_ORIGIN = { "sec-fetch-site": "same-origin" }
+
+  test("another site cannot spend a signed-in person's plans", async () => {
+    const fetcher = vi.fn()
+    vi.stubGlobal("fetch", fetcher)
+    const response = await call(
+      Pm,
+      new Request("http://localhost:3002/api/pm", { method: "POST", body: "{}", headers: { "sec-fetch-site": "cross-site", cookie: `${CODE_REVIEW_COOKIE}=tok` } }),
+    )
+    expect(response.status).toBe(403)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
   test("forwards the body with the Bearer token and relays the answer", async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ error: "slow down" }), { status: 429, headers: { "retry-after": "30", "content-type": "application/json" } }))
     vi.stubGlobal("fetch", fetcher)
-    const tok = mint()
+    const tok = "github-session"
 
     const response = await call(
       Pm,
       new Request("http://localhost:3002/api/pm", {
         method: "POST",
         body: JSON.stringify({ goal: "x" }),
-        headers: { "content-type": "application/json", cookie: `${SESSION_COOKIE}=${tok}` },
+        headers: { "content-type": "application/json", "sec-fetch-site": "same-origin", cookie: `${CODE_REVIEW_COOKIE}=${tok}` },
       }),
     )
     expect(response.status).toBe(429)
@@ -266,15 +280,15 @@ describe("/api/pm", () => {
   test("no cookie, no request", async () => {
     const fetcher = vi.fn()
     vi.stubGlobal("fetch", fetcher)
-    const response = await call(Pm, new Request("http://localhost:3002/api/pm", { method: "POST", body: "{}" }))
+    const response = await call(Pm, new Request("http://localhost:3002/api/pm", { method: "POST", body: "{}", headers: SAME_ORIGIN }))
     expect(response.status).toBe(401)
     expect(fetcher).not.toHaveBeenCalled()
   })
 
-  test("a forged cookie is not forwarded", async () => {
+  test("a wallet session is not a way in", async () => {
     const fetcher = vi.fn()
     vi.stubGlobal("fetch", fetcher)
-    const response = await call(Pm, new Request("http://localhost:3002/api/pm", { method: "POST", body: "{}", headers: { cookie: `${SESSION_COOKIE}=tok` } }))
+    const response = await call(Pm, new Request("http://localhost:3002/api/pm", { method: "POST", body: "{}", headers: { ...SAME_ORIGIN, cookie: `${SESSION_COOKIE}=${mint()}` } }))
     expect(response.status).toBe(401)
     expect(fetcher).not.toHaveBeenCalled()
   })
@@ -285,16 +299,16 @@ describe("/api/pm", () => {
     }))
     const response = await call(
       Pm,
-      new Request("http://localhost:3002/api/pm", { method: "POST", body: "{}", headers: { cookie: `${SESSION_COOKIE}=${mint()}` } }),
+      new Request("http://localhost:3002/api/pm", { method: "POST", body: "{}", headers: { ...SAME_ORIGIN, cookie: `${CODE_REVIEW_COOKIE}=tok` } }),
     )
     expect(response.status).toBe(502)
   })
 })
 
 describe("the wall", () => {
-  test("money screens are protected, the catalogue and code review are not", () => {
-    for (const path of ["/pm", "/hire", "/escrows/x", "/knowledge"]) expect(isProtected(path)).toBe(true)
-    for (const path of ["/agentes", "/code-review", "/login", "/pmx", "/"]) expect(isProtected(path)).toBe(false)
+  test("escrows ask for the wallet first; the screens that run agents ask for GitHub, on the page", () => {
+    for (const path of ["/escrows", "/escrows/x"]) expect(isProtected(path)).toBe(true)
+    for (const path of ["/pm", "/hire", "/knowledge", "/agentes", "/code-review", "/login", "/escrowsx", "/"]) expect(isProtected(path)).toBe(false)
   })
 
   test("the login link keeps the path and query, never a URL", () => {

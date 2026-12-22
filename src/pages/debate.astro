@@ -1,13 +1,18 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro"
+import AccessClosedIsland from "@/islands/access-closed"
 import DebateIsland from "@/islands/debate"
-import { requireAppSession } from "@/lib/app-session"
+import { requirePayingAccess } from "@/lib/access-gate"
+import { optionalAppSession } from "@/lib/app-session"
 import { pageProps } from "@/lib/page"
 
-const gate = await requireAppSession(Astro.cookies)
-if (!gate.ok) return Astro.redirect(gate.redirect, 307)
+const gate = await requirePayingAccess(Astro.cookies, Astro.url)
+if ("redirect" in gate) return Astro.redirect(gate.redirect, 307)
+const page = pageProps(Astro)
 ---
 
 <BaseLayout noindex>
-  <DebateIsland client:load address={gate.address} {...pageProps(Astro)} />
+  {gate.ok
+    ? <DebateIsland client:load address={gate.address} {...page} />
+    : <AccessClosedIsland client:load reason={gate.reason} address={optionalAppSession(Astro.cookies)} {...page} />}
 </BaseLayout>

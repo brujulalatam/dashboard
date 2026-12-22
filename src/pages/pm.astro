@@ -1,13 +1,16 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro"
+import AccessClosedIsland from "@/islands/access-closed"
 import PmIsland from "@/islands/pm"
-import { requireAppSession } from "@/lib/app-session"
+import { requireAccess } from "@/lib/access-gate"
+import { optionalAppSession } from "@/lib/app-session"
 import { pageProps } from "@/lib/page"
 
-const gate = await requireAppSession(Astro.cookies)
-if (!gate.ok) return Astro.redirect(gate.redirect, 307)
+/** The PM charges nothing, so it asks for no wallet: only for an approved GitHub account. */
+const gate = await requireAccess(Astro.cookies)
+const page = { address: optionalAppSession(Astro.cookies), ...pageProps(Astro) }
 ---
 
 <BaseLayout noindex>
-  <PmIsland client:load address={gate.address} {...pageProps(Astro)} />
+  {gate.ok ? <PmIsland client:load {...page} /> : <AccessClosedIsland client:load reason={gate.reason} {...page} />}
 </BaseLayout>

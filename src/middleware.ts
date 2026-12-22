@@ -37,16 +37,12 @@ import { MAINNET } from "@/lib/mainnet/config"
  *
  * `/agentes` is open too, on purpose: the catalogue is public (issue #2). The
  * landing says browsing is free, so the wall goes up at the screens that
- * spend money, not at the list of what there is to buy. `/code-review` has a
- * sign-in of its own (GitHub), so it is not behind the wallet either.
+ * spend money, not at the list of what there is to buy. The screens that run
+ * agents (`/pm`, `/hire`, `/debate`, `/deploy`, `/knowledge`) and `/code-review`
+ * ask for GitHub first, not for a wallet: `@/lib/access-gate`.
  */
 export const PROTECTED_PREFIXES = [
-  "/pm",
   "/escrows",
-  "/hire",
-  "/debate",
-  "/deploy",
-  "/knowledge",
 ] as const
 
 export function isProtected(pathname: string): boolean {

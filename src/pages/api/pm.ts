@@ -2,7 +2,8 @@
  * The PM's door, same-origin.
  *
  * The plan itself is made by the API (`POST /api/pm`, Contract A): it checks
- * the session, rate-limits per wallet and adds mcp-meta's key server-side.
+ * that the GitHub account is approved, rate-limits per person and adds
+ * mcp-meta's key server-side.
  * None of that lives here any more. This route exists because the browser
  * cannot read its own session — the token is in an httpOnly cookie — so it
  * posts here and the server forwards the body with
@@ -14,7 +15,7 @@
 
 import type { APIRoute } from "astro"
 import { apiInternalUrl } from "@/lib/server-env"
-import { renewSession } from "@/lib/session-renewal"
+import { isSameOrigin, readToken } from "@/lib/code-review-session"
 
 /**
  * A plan is one long generation (about ninety seconds on a free model, with
@@ -24,12 +25,12 @@ import { renewSession } from "@/lib/session-renewal"
  */
 const TIMEOUT_MS = 310_000
 
-export const POST: APIRoute = async ({ request, cookies }) => {
-  const renewal = await renewSession(cookies)
-  const token = renewal.status === "fresh" || renewal.status === "renewed" ? renewal.token : null
+export const POST: APIRoute = async ({ request, url, cookies }) => {
+  if (!isSameOrigin(request, url)) return Response.json({ error: "forbidden" }, { status: 403 })
+  const token = readToken(cookies)
   if (!token) {
     return Response.json(
-      { error: "necesitás una cuenta para usar el PM", reason: "no_session" },
+      { error: "entrá con GitHub para usar el PM", reason: "no_session" },
       { status: 401 },
     )
   }

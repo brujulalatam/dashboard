@@ -44,6 +44,7 @@ export const NOTICES = [
   "project-running",
   "no-write",
   "not-approved",
+  "installation-not-approved",
   "access-approved",
   "access-blocked",
   "signed-out",
@@ -64,6 +65,7 @@ export type Notice = (typeof NOTICES)[number]
 export const WARNING_NOTICES: ReadonlySet<Notice> = new Set<Notice>([
   "no-write",
   "not-approved",
+  "installation-not-approved",
   "fix-unavailable",
   "sign-in-failed",
   "session-ended",
@@ -84,7 +86,7 @@ export function parseNotice(value: string | null | undefined): Notice | null {
 export function noticeForError(status: number, code: string): Notice {
   if (status === 401 || code === "unauthorized") return "session-ended"
   if (code === "no-write") return "no-write"
-  if (code === "not-approved") return "not-approved"
+  if (code === "not-approved" || code === "installation-not-approved") return code
   if (status === 404 || code === "not-found") return "not-found"
   if (status === 429 || code === "rate-limited") return "rate-limited"
   if (code === "invalid-branch" || code === "unknown-branch" || code === "bad-branch") return "invalid-branch"
