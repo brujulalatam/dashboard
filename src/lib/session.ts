@@ -80,6 +80,15 @@ function secret(): string | null {
 }
 
 /**
+ * The key of refresh tokens, derived from the shared secret so that a refresh
+ * token never verifies as a session. Must match `SessionTokens.deriveKey` in
+ * the API (`session-tokens.ts`): if the two differ, nobody can sign in.
+ */
+function refreshKey(shared: string): Buffer {
+  return createHmac("sha256", shared).update("brujula-derived-key\nsession-refresh-token").digest()
+}
+
+/**
  * Verify a token and return who it belongs to.
  *
  * Never throws: every failure is a named reason, because a route that has to
@@ -89,7 +98,7 @@ export function verifySession(token: string | undefined | null): SessionResult {
   return verifyToken(token, "access")
 }
 
-/** Verify a refresh token: same checks, and it must be one (`typ: refresh`). */
+/** Verify a refresh token: same checks with its own key, and it must be one (`typ: refresh`). */
 export function verifyRefreshToken(token: string | undefined | null): SessionResult {
   return verifyToken(token, "refresh")
 }
@@ -97,8 +106,9 @@ export function verifyRefreshToken(token: string | undefined | null): SessionRes
 function verifyToken(token: string | undefined | null, kind: "access" | "refresh"): SessionResult {
   if (!token) return { ok: false, reason: "no_session" }
 
-  const key = secret()
-  if (!key) return { ok: false, reason: "no_secret" }
+  const shared = secret()
+  if (!shared) return { ok: false, reason: "no_secret" }
+  const key = kind === "refresh" ? refreshKey(shared) : shared
 
   const parts = token.split(".")
   if (parts.length !== 3) return { ok: false, reason: "malformed" }

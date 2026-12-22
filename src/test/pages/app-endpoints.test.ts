@@ -22,10 +22,13 @@ import type { AstroCookies } from "astro"
 const SECRET = "test-session-secret-at-least-32-characters-long"
 const WALLET = "GTESTWALLET234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABC"
 
-function sign(claims: object): string {
+/** The key the API signs refresh tokens with, apart from the one of the access tokens. */
+const REFRESH_KEY = createHmac("sha256", SECRET).update("brujula-derived-key\nsession-refresh-token").digest()
+
+function sign(claims: object, key: string | Buffer = SECRET): string {
   const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url")
   const head = `${part({ alg: "HS256", typ: "JWT" })}.${part(claims)}`
-  return `${head}.${createHmac("sha256", SECRET).update(head).digest("base64url")}`
+  return `${head}.${createHmac("sha256", key).update(head).digest("base64url")}`
 }
 
 function mint(exp = Math.floor(Date.now() / 1000) + 3600, sub = WALLET): string {
@@ -33,7 +36,7 @@ function mint(exp = Math.floor(Date.now() / 1000) + 3600, sub = WALLET): string 
 }
 
 function mintRefresh(sub = WALLET, exp = Math.floor(Date.now() / 1000) + 7 * 24 * 3600): string {
-  return sign({ typ: "refresh", sub, exp, sid: "s".repeat(32), jti: Math.random().toString(16).slice(2) })
+  return sign({ typ: "refresh", sub, exp, sid: "s".repeat(32), jti: Math.random().toString(16).slice(2) }, REFRESH_KEY)
 }
 
 beforeEach(() => {

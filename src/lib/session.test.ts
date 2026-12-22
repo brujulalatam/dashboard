@@ -10,7 +10,7 @@
 // @vitest-environment node
 
 import { createHmac } from "node:crypto"
-import { safeReturnTo, verifySession } from "@/lib/session"
+import { safeReturnTo, verifyRefreshToken, verifySession } from "@/lib/session"
 
 const SECRET = "test-session-secret-at-least-32-characters-long"
 
@@ -34,6 +34,29 @@ const inAnHour = () => Math.floor(Date.now() / 1000) + 3600
 const anHourAgo = () => Math.floor(Date.now() / 1000) - 3600
 
 const WALLET = "GTESTWALLET234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABC"
+
+describe("verifyRefreshToken", () => {
+  beforeEach(() => {
+    process.env.SESSION_TOKEN_SECRET = SECRET
+  })
+
+  /**
+   * Minted by the API's own `SessionTokens` with SECRET, not by this file: the
+   * two once signed and verified with different keys, and nobody could sign in.
+   */
+  const FROM_THE_API =
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJyZWZyZXNoIiwic3ViIjoiR1RFU1RXQUxMRVQyMzQ1NjdBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWjIzNDU2N0FCQyIsImlhdCI6MTc5NzkwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwLCJhdXRoX3RpbWUiOjE3OTc5MDAwMDAsInNpZCI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwianRpIjoiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIifQ.t6LZcJUtcbZSRBvAxbpob-2ApvgnD8NuH8onLZeWnA0"
+
+  test("accepts a refresh token the API signed, and never as a session", () => {
+    expect(verifyRefreshToken(FROM_THE_API)).toEqual({ ok: true, session: { address: WALLET, expiresAt: 4102444800 } })
+    expect(verifySession(FROM_THE_API)).toEqual({ ok: false, reason: "bad_signature" })
+  })
+
+  test("refuses one signed with the session secret itself", () => {
+    const token = mint({ typ: "refresh", sub: WALLET, exp: inAnHour() })
+    expect(verifyRefreshToken(token)).toEqual({ ok: false, reason: "bad_signature" })
+  })
+})
 
 describe("verifySession", () => {
   // The secret is read on every call, so setting it per test is enough.
