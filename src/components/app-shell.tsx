@@ -24,11 +24,14 @@ import { localDemo, testnetPreview } from "@/lib/local-demo"
 import { getProfile, signOut } from "@/lib/account"
 import { prepareWallet } from "@/lib/marketplace"
 import { isFresh, readCachedBalance, writeCachedBalance } from "@/lib/balance-cache"
+import { useAdminPending } from "@/lib/use-admin-access"
 import { useI18n, type Key } from "@/lib/i18n"
 import { EXPLORER_URL, NETWORK_LABEL, landingUrl } from "@/lib/env"
 
+type Section = { href: string; key: Key; icon: IconName; /** A number to act on, next to the name. */ count?: number }
+
 /** Built sections. Each one is a real screen. */
-const SECTIONS: { href: string; key: Key; icon: IconName }[] = [
+const SECTIONS: Section[] = [
   { href: "/agentes", key: "nav.agents", icon: "user" },
   { href: "/pm", key: "nav.pm", icon: "list" },
   { href: "/dashboard", key: "activity.nav", icon: "bars" },
@@ -39,8 +42,13 @@ const SECTIONS: { href: string; key: Key; icon: IconName }[] = [
   { href: "/code-review", key: "nav.codeReview", icon: "eye" },
 ]
 
+/** Only in an admin's menu. */
+const ACCESS: Section = { href: "/code-review/access", key: "cr.access.title", icon: "user" }
+
 /** The section a path belongs to: the screen itself or anything under it. */
 export function isSectionActive(href: string, pathname: string): boolean {
+  // A section of its own, though its address is under code review.
+  if (href === "/code-review" && isSectionActive(ACCESS.href, pathname)) return false
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
@@ -53,7 +61,7 @@ const COMING: { key: Key; icon: IconName }[] = [
 
 const EXPLORER = EXPLORER_URL
 
-const sections = testnetPreview ? SECTIONS.filter(s => ["/dashboard","/verify","/agentes","/escrows"].includes(s.href)) : SECTIONS
+const baseSections = testnetPreview ? SECTIONS.filter(s => ["/dashboard","/verify","/agentes","/escrows"].includes(s.href)) : SECTIONS
 const NETWORK = localDemo ? "Local" : NETWORK_LABEL
 
 /**
@@ -69,6 +77,8 @@ export function AppShell({ address, children }: { address: string | null; childr
   // Entered with GitHub and free of charge: nothing here asks a visitor for a wallet.
   const noWallet = mainnet || isSectionActive("/pm", pathname) || isSectionActive("/code-review", pathname)
   const router = useRouter()
+  const pending = useAdminPending()
+  const sections = pending === null || testnetPreview ? baseSections : [...baseSections, { ...ACCESS, count: pending }]
   const [name, setName] = useState("")
   // null = not asked yet, "" = the lookup failed, else the figure.
   const [balance, setBalance] = useState<string | null>(null)
@@ -137,7 +147,7 @@ export function AppShell({ address, children }: { address: string | null; childr
     window.setTimeout(() => setCopied(false), 1500)
   }
 
-  const current = SECTIONS.find((s) => isSectionActive(s.href, pathname))
+  const current = [...SECTIONS, ACCESS].find((s) => isSectionActive(s.href, pathname))
   const short = address ? `${address.slice(0, 4)}…${address.slice(-4)}` : ""
   const initial = (name || address || "?").trim().charAt(0).toUpperCase()
 
@@ -164,6 +174,7 @@ export function AppShell({ address, children }: { address: string | null; childr
               <Link key={s.href} href={s.href} aria-current={isSectionActive(s.href, pathname) ? "page" : undefined}>
                 <span className="side-ico" aria-hidden="true"><OrbitIcon name={s.icon} /></span>
                 {t(s.key)}
+                <PendingCount count={s.count} />
               </Link>
             ))}
           </nav>
@@ -329,11 +340,21 @@ function GuestBox({ pathname }: { pathname: string }) {
   )
 }
 
+function PendingCount({ count }: { count?: number }) {
+  const { t } = useI18n()
+  if (!count) return null
+  return (
+    <span className="nav-count" title={`${t("cr.access.waiting")}: ${count}`}>
+      {count}
+    </span>
+  )
+}
+
 function MobileNav({
   sections,
   pathname,
 }: {
-  sections: { href: string; key: Key }[]
+  sections: Section[]
   pathname: string
 }) {
   const { t } = useI18n()
@@ -342,6 +363,7 @@ function MobileNav({
       {sections.map((s) => (
         <Link key={s.href} href={s.href} aria-current={isSectionActive(s.href, pathname) ? "page" : undefined}>
           {t(s.key)}
+          <PendingCount count={s.count} />
         </Link>
       ))}
     </nav>

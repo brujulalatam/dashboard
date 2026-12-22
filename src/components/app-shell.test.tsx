@@ -9,6 +9,7 @@
 
 import { render, screen } from "@testing-library/react";
 import { es } from "@/lib/i18n/es";
+import { USER } from "@/test/code-review-fixtures";
 
 vi.mock("@/lib/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -81,5 +82,45 @@ describe("AppShell", () => {
     expect(prepareWallet).not.toHaveBeenCalled();
     expect(await screen.findByText("5", { exact: false })).toBeInTheDocument();
     localStorage.clear();
+  });
+
+  describe("the access list", () => {
+    const answer = (access: object) =>
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ user: USER, csrf: "x", access })));
+    const link = () => document.querySelector('.side-nav a[href="/code-review/access"]');
+
+    beforeEach(() => {
+      sessionStorage.clear();
+      document.documentElement.dataset.github = "";
+    });
+    afterEach(() => {
+      delete document.documentElement.dataset.github;
+      vi.unstubAllGlobals();
+    });
+
+    test("is in an admin's menu with how many wait, and is the active section there", async () => {
+      answer({ status: "approved", admin: true, pending: 3 });
+      vi.mocked(usePathname).mockReturnValue("/code-review/access");
+      render(<AppShell address={null}><p>x</p></AppShell>);
+      await vi.waitFor(() => expect(link()).toHaveTextContent(`${es["cr.access.title"]}3`));
+      expect(link()).toHaveAttribute("aria-current", "page");
+      expect(document.querySelector('.side-nav a[href="/code-review"]')).not.toHaveAttribute("aria-current");
+      vi.mocked(usePathname).mockReturnValue("/agentes");
+    });
+
+    test("is not in anyone else's, and a visitor asks nothing", async () => {
+      answer({ status: "approved", admin: false, pending: 0 });
+      sessionStorage.setItem("brujula:admin-pending", "2");
+      const { unmount } = render(<AppShell address={null}><p>x</p></AppShell>);
+      await vi.waitFor(() => expect(sessionStorage.getItem("brujula:admin-pending")).toBeNull());
+      await vi.waitFor(() => expect(link()).toBeNull());
+      unmount();
+
+      delete document.documentElement.dataset.github;
+      vi.mocked(fetch).mockClear();
+      render(<AppShell address={null}><p>x</p></AppShell>);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(link()).toBeNull();
+    });
   });
 });
