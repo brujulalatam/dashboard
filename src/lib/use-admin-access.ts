@@ -20,7 +20,9 @@ export function useAdminPending(): number | null {
       return
     }
     const cached = sessionStorage.getItem(CACHE_KEY)
-    if (cached !== null) setPending(Number(cached))
+    const cachedCount = cached === null ? NaN : Number(cached)
+    if (Number.isInteger(cachedCount) && cachedCount >= 0) setPending(cachedCount)
+    else sessionStorage.removeItem(CACHE_KEY)
     const controller = new AbortController()
     codeReviewData
       .me(controller.signal)
