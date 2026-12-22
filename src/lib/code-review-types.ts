@@ -48,6 +48,33 @@ export interface WebUser {
   avatarUrl: string
 }
 
+/** `pending`: on the waitlist. `blocked`: an admin refused or withdrew access. */
+export type AccessStatus = "pending" | "approved" | "blocked"
+
+/** Whether the signed-in person may use Lyzard. */
+export interface AccessView {
+  status: AccessStatus
+  admin: boolean
+  /** People on the waitlist; always 0 for someone who is not an admin. */
+  pending: number
+}
+
+export interface MeResponse {
+  user: WebUser
+  access: AccessView
+}
+
+/** One person in the admins' access list. */
+export interface AccessPerson {
+  user: WebUser
+  status: AccessStatus
+  requestedAt: string
+  decidedAt: string | null
+  decidedBy: string | null
+  /** Accounts and organizations they installed Lyzard on. */
+  installations: string[]
+}
+
 export interface WebRepo {
   installationId: number
   owner: string

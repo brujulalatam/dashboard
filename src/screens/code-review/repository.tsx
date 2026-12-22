@@ -34,12 +34,14 @@ export function CodeReviewRepository({ owner, repo, signedIn, notice, path }: Co
   const failure = state.status === "error" && state.error instanceof CodeReviewLoadError ? state.error : null
   const ended = !!failure?.unauthorized
   const notFound = !!failure?.notFound
+  const notApproved = !!failure?.notApproved
 
   const router = useRouter()
   useEffect(() => {
     // Not installed there, or not something this person can open: back to the list.
-    if (notFound) router.replace(withNotice("/code-review", "not-found"))
-  }, [notFound, router])
+    // Someone on the waitlist goes there too, where it says so.
+    if (notFound) router.replace(notApproved ? "/code-review" : withNotice("/code-review", "not-found"))
+  }, [notFound, notApproved, router])
 
   const ready = signedIn && state.status === "ready" ? state.data : null
   const current = ready?.data.repo

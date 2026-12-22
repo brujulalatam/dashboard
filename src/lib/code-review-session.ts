@@ -208,6 +208,6 @@ export function actionFailureTarget(error: unknown, back: string, cookies: Astro
     clearToken(cookies)
     return withNotice("/code-review", "session-ended")
   }
-  if (notice === "not-found") return withNotice("/code-review", "not-found")
+  if (notice === "not-found" || notice === "not-approved") return withNotice("/code-review", notice)
   return withNotice(back, notice)
 }

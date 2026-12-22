@@ -1,9 +1,11 @@
 /**
  * Code review: signed out of GitHub, what Lyzard does and the way in; signed
  * in, the repositories where Lyzard is installed and the person has access.
- * The account and the list load in parallel from the browser.
+ * The account and the list load in parallel from the browser. Someone an admin
+ * has not approved sees that they are on the waitlist instead of the list.
  */
 
+import { WaitlistPanel } from "@/components/access-closed"
 import { CrNotice, GitHubAccount, LoadError, SignInPanel, SkeletonAccount, SkeletonRows } from "@/components/code-review/ui"
 import { CodeReviewLoadError, codeReviewData, loadNotice } from "@/lib/code-review-client"
 import { githubLink } from "@/lib/code-review-format"
@@ -22,7 +24,13 @@ export function CodeReviewHome({ signedIn, notice, path }: CodeReviewHomeProps) 
   const { t } = useI18n()
   const { state, reload } = useLoad(
     async (signal) => {
-      const [me, data] = await Promise.all([codeReviewData.me(signal), codeReviewData.repos(signal)])
+      const [me, data] = await Promise.all([
+        codeReviewData.me(signal),
+        codeReviewData.repos(signal).catch((error: unknown) => {
+          if (error instanceof CodeReviewLoadError && error.notApproved) return null
+          throw error
+        }),
+      ])
       return { ...me, data }
     },
     signedIn,
@@ -32,15 +40,23 @@ export function CodeReviewHome({ signedIn, notice, path }: CodeReviewHomeProps) 
   const shownNotice = ended ? "session-ended" : state.status === "error" ? (loadNotice(state.error) ?? notice) : notice
   const ready = signedIn && state.status === "ready" ? state.data : null
   const listing = signedIn && !ended
-  const installUrl = ready ? githubLink(ready.data.installUrl) : null
+  const repos = ready?.data ?? null
+  const waiting = !!ready && !repos
+  const blocked = ready?.access.status === "blocked"
+  const installUrl = repos ? githubLink(repos.installUrl) : null
 
   return (
     <>
       <header className="cr-head">
         <div>
           <div className="section-label">[ ] {t("cr.kicker")}</div>
-          <h1 className="t-hero">{listing ? t("cr.repositories") : t("cr.title")}</h1>
-          <p className="t-intro">{listing ? t("cr.repositoriesIntro") : t("cr.intro")}</p>
+          <h1 className="t-hero">{listing && !waiting ? t("cr.repositories") : t("cr.title")}</h1>
+          <p className="t-intro">{listing && !waiting ? t("cr.repositoriesIntro") : t("cr.intro")}</p>
+          {ready?.access.admin && (
+            <a className="cr-link" href="/code-review/access">
+              {ready.access.pending > 0 ? t("cr.access.linkPending", { count: ready.access.pending }) : t("cr.access.title")} →
+            </a>
+          )}
         </div>
         {listing && (ready ? <GitHubAccount user={ready.user} csrf={ready.csrf} /> : state.status === "loading" && <SkeletonAccount />)}
       </header>
@@ -51,8 +67,10 @@ export function CodeReviewHome({ signedIn, notice, path }: CodeReviewHomeProps) 
       {listing && state.status === "loading" && <SkeletonRows rows={4} />}
       {listing && state.status === "error" && <LoadError onRetry={reload} />}
 
-      {ready &&
-        (ready.data.repos.length === 0 ? (
+      {waiting && <WaitlistPanel blocked={blocked} onCheck={reload} />}
+
+      {repos &&
+        (repos.repos.length === 0 ? (
           <div className="state">
             <p className="state-title">{t("cr.noRepositories")}</p>
             {installUrl && (
@@ -66,7 +84,7 @@ export function CodeReviewHome({ signedIn, notice, path }: CodeReviewHomeProps) 
         ) : (
           <>
             <ul className="cr-rows">
-              {ready.data.repos.map((repo) => (
+              {repos.repos.map((repo) => (
                 <li key={`${repo.owner}/${repo.name}`}>
                   <div>
                     <a className="name" href={repoPath(repo.owner, repo.name)}>

@@ -1,14 +1,19 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro"
+import AccessClosedIsland from "@/islands/access-closed"
 import HireIsland from "@/islands/hire"
-import { requireAppSession } from "@/lib/app-session"
+import { requirePayingAccess } from "@/lib/access-gate"
+import { optionalAppSession } from "@/lib/app-session"
+import { testnetPreview } from "@/lib/local-demo"
 import { pageProps } from "@/lib/page"
 
-import { testnetPreview } from "@/lib/local-demo"
-const gate = testnetPreview ? {ok:true as const,address:null} : await requireAppSession(Astro.cookies)
-if (!gate.ok) return Astro.redirect(gate.redirect, 307)
+const gate = testnetPreview ? { ok: true as const, address: null } : await requirePayingAccess(Astro.cookies, Astro.url)
+if ("redirect" in gate) return Astro.redirect(gate.redirect, 307)
+const page = pageProps(Astro)
 ---
 
 <BaseLayout noindex>
-  <HireIsland client:load address={gate.address} {...pageProps(Astro)} />
+  {gate.ok
+    ? <HireIsland client:load address={gate.address} {...page} />
+    : <AccessClosedIsland client:load reason={gate.reason} address={optionalAppSession(Astro.cookies)} {...page} />}
 </BaseLayout>

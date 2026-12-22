@@ -6,6 +6,7 @@
  */
 
 import * as Complete from "@/pages/code-review/auth/complete"
+import * as Decide from "@/pages/code-review/access/[id]"
 import * as Start from "@/pages/code-review/auth/start"
 import * as Logout from "@/pages/code-review/logout"
 import * as Projects from "@/pages/code-review/[owner]/[repo]/projects"
@@ -115,6 +116,28 @@ describe("GET /code-review/auth/complete", () => {
     const missing = await call(Complete, complete(""))
     expect(missing.headers.get("location")).toBe("/code-review?notice=sign-in-failed")
     expect(setCookies(missing)[NONCE_COOKIE]).toMatch(/Max-Age=0/i)
+  })
+})
+
+describe("POST /code-review/access/[id]", () => {
+  const decide = (form: Record<string, string>, headers: Record<string, string> = SAME_ORIGIN, id = "9") =>
+    call(Decide, dashboardRequest(`/code-review/access/${id}`, { method: "POST", cookies: { [CODE_REVIEW_COOKIE]: TOKEN }, form, headers }), { id })
+  const csrf = () => ({ _csrf: csrfToken(TOKEN, SECRET)! })
+
+  test("sends the decision to the API and says what happened", async () => {
+    const api = useApi({ "POST /access/9": { body: { status: "approved" } } })
+    const response = await decide({ ...csrf(), status: "approved" })
+    expect(response.headers.get("location")).toBe("/code-review/access?notice=access-approved")
+    expect(api.calls[0]).toMatchObject({ method: "POST", path: "/access/9", body: { status: "approved" } })
+  })
+
+  test("a forged form, an unknown status or a bad id never reach the API", async () => {
+    const api = useApi({})
+    expect((await decide({ _csrf: "x", status: "approved" })).headers.get("location")).toBe("/code-review/access?notice=forbidden")
+    expect((await decide({ ...csrf(), status: "approved" }, { "sec-fetch-site": "same-site" })).headers.get("location")).toBe("/code-review/access?notice=forbidden")
+    expect((await decide({ ...csrf(), status: "admin" })).headers.get("location")).toBe("/code-review/access?notice=server-error")
+    expect((await decide({ ...csrf(), status: "approved" }, SAME_ORIGIN, "me")).headers.get("location")).toBe("/code-review/access?notice=server-error")
+    expect(api.calls).toHaveLength(0)
   })
 })
 
