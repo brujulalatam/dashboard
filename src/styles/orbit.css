@@ -45,6 +45,9 @@
 }
 .side-nav a[aria-current=page] .side-ico { color:var(--moon); }
 .side-nav button:disabled { opacity:.72; }
+.nav-count { min-width:20px; padding:2px 6px; border-radius:30px; background:#627ece; color:#fff; font:600 11px var(--mono); text-align:center; }
+.side-nav .nav-count { margin-left:auto; }
+.mobile-nav .nav-count { margin-left:6px; }
 .side-nav .badge-soon { border-radius:30px; padding:3px 7px; font-size:9px; }
 .side-wallet { border-radius:18px; background:linear-gradient(140deg,#161f3b,#090b1c); padding:16px; }
 .side-wallet .btn-primary { display:flex; }

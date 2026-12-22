@@ -9,6 +9,7 @@ import "@fontsource-variable/geist-mono"
 import "@/styles/globals.css"
 import "@/styles/orbit.css"
 import "@/styles/theme.css"
+import { readToken } from "@/lib/code-review-session"
 import { requestLang, requestTheme } from "@/lib/page"
 import { themeAttribute } from "@/lib/theme"
 import { DESCRIPTION, SITE_METADATA, SITE_NAME, absolute, pageTitle } from "@/lib/seo"
@@ -29,6 +30,8 @@ const { title, description = DESCRIPTION, canonical, noindex = false, refreshSec
 const lang = requestLang(Astro.cookies)
 // The theme is on <html> from the first byte, so a dark page never flashes light.
 const dataTheme = themeAttribute(requestTheme(Astro.cookies))
+// Only that there is a GitHub session, for the menu (`@/lib/use-admin-access`); never the session itself.
+const dataGithub = readToken(Astro.cookies) ? "" : undefined
 const fullTitle = pageTitle(title)
 const canonicalUrl = canonical ? absolute(canonical) : undefined
 const robots = noindex
@@ -37,7 +40,7 @@ const robots = noindex
 ---
 
 <!doctype html>
-<html lang={lang} data-theme={dataTheme}>
+<html lang={lang} data-theme={dataTheme} data-github={dataGithub}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
