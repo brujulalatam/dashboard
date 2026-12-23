@@ -4,6 +4,7 @@
  * severity strip, skeletons while data loads, and the progress bar of a fix.
  */
 
+import { OrbitIcon } from "@/components/orbit-icon"
 import { avatarUrl, sortBySeverity } from "@/lib/code-review-format"
 import { WARNING_NOTICES, signInUrl, type Notice } from "@/lib/code-review-paths"
 import type { Severity, WebUser } from "@/lib/code-review-types"
@@ -78,16 +79,13 @@ export function ScaleStrip({ severities, variant, pending }: { severities: Sever
   )
 }
 
-const SAMPLE: Severity[] = ["critical", "major", "major", "minor", "minor", "minor", "nit", "nit", "nit", "nit"]
-
 export function SignInPanel({ returnTo }: { returnTo: string }) {
   const { t, tl } = useI18n()
   return (
     <section className="card" style={{ padding: "clamp(20px, 3vw, 32px)" }}>
-      <ScaleStrip severities={SAMPLE} variant="hero" />
       <ul className="cr-features">
-        {tl("cr.featureList").map((item) => (
-          <li key={item}>{item}</li>
+        {tl("cr.featureList").map((item, index) => (
+          <li key={item}><OrbitIcon name={index === 0 ? "code" : index === 1 ? "bars" : "shield"} />{item}</li>
         ))}
       </ul>
       <a className="btn-primary btn-inline" href={signInUrl(returnTo)}>
