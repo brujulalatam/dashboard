@@ -7,16 +7,17 @@
  * The account, the report and the write access load in parallel from the
  * browser. While the report is being written or a fix runs, only the report
  * is asked for again, every few seconds while the tab is visible: each
- * finding shows "fixed" as soon as its fix is in, and each fix how far it is.
+ * finding shows the latest proposal, and each fix how far it is.
  */
 
+import { RunHistory, TechnicalReport } from "@/screens/code-review/report-sections"
+import { OrbitIcon } from "@/components/orbit-icon"
 import { useEffect, useState } from "react"
 import {
   CrNotice,
   GitHubAccount,
   Html,
   LoadError,
-  ProgressBar,
   ScaleStrip,
   SignInPanel,
   Skeleton,
@@ -24,44 +25,28 @@ import {
   SkeletonRows,
 } from "@/components/code-review/ui"
 import { CodeReviewLoadError, codeReviewData, loadNotice } from "@/lib/code-review-client"
-import {
-  anchorContractUrl,
-  anchorTxUrl,
-  categoryKey,
-  compact,
-  findingUrl,
-  formatDate,
-  githubLink,
-  groupBySeverity,
-  severityCounts,
-  shortId,
-  stepKey,
-  usd,
-} from "@/lib/code-review-format"
+import { categoryKey, findingUrl, formatDate, githubLink, stepKey } from "@/lib/code-review-format"
 import {
   coveredFindings,
   findingFixStates,
-  fixProgress,
   isActiveFix,
   isBlockNote,
   noteDiff,
   type NumberedOption,
-  outcomeCounts,
   preparedDiff,
-  reportFixProgress,
 } from "@/lib/code-review-fixes"
 import { inlineMarkdown, markdown } from "@/lib/code-review-markdown"
 import { repoPath, withNotice, type Notice } from "@/lib/code-review-paths"
-import type { FixOption, FixOutcomeStatus, PreparedChange, ProjectReport, ReportFix, ReportResponse, WebUser } from "@/lib/code-review-types"
+import type { FixOption, PreparedChange, ProjectReport, ReportFix, ReportResponse, WebUser } from "@/lib/code-review-types"
 import { useI18n } from "@/lib/i18n"
 import { useRouter } from "@/lib/navigation"
+import { Findings } from "@/screens/code-review/findings"
 import { useLoad } from "@/screens/code-review/use-load"
 
 /** Between reads while the report is queued or running (Lyzard's pace). */
 export const REPORT_POLL_MS = 6_000
 /** Between reads while a fix runs. */
 export const FIX_POLL_MS = 5_000
-const OUTCOME_ORDER: FixOutcomeStatus[] = ["fixed", "human", "not-a-problem", "failed"]
 
 export type CodeReviewReportProps = {
   owner: string
@@ -233,7 +218,8 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
       setState((previous) => (previous.status === "ready" ? { status: "ready", data: { ...previous.data, data } } : previous))
     } catch (error) {
       // A dead session, or a report this person can no longer open: stop and show it.
-      if (error instanceof CodeReviewLoadError && (error.unauthorized || error.notFound || error.status === 403)) setState({ status: "error", error })
+      if (error instanceof CodeReviewLoadError && (error.unauthorized || error.notFound || error.status === 403))
+        setState({ status: "error", error })
       // Anything else: keep what is on screen and try again on the next read.
     }
   }
@@ -273,14 +259,30 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
   const openFindings = result ? result.findings.filter((finding) => !covered.has(finding.id)).length : 0
   const fixAction = `${base}/reports/${encodeURIComponent(id)}/fixes`
   const findingTitles = new Map((report?.result?.findings ?? []).map((finding) => [finding.id, finding.title]))
-  const overall = result ? reportFixProgress(result.findings.map((finding) => finding.id), fixStates) : null
-  const findingsLabel = (count: number) => (count === 1 ? t("cr.findings.one") : t("cr.findings.other", { count }))
-  const txUrl = report?.anchor ? anchorTxUrl(report.anchor) : null
-  const contractUrl = report?.anchor ? anchorContractUrl(report.anchor) : null
+  const hasResult = result !== null
+  const hasRuns = fixes.length > 0 && hasResult
+  useEffect(() => {
+    if (!hasResult) return
+    function follow() {
+      if (location.hash !== "#fixes" && location.hash !== "#technical") return
+      const section = document.getElementById(location.hash.slice(1))
+      if (!(section instanceof HTMLDetailsElement)) return
+      section.open = true
+      section.scrollIntoView?.({ block: "start" })
+    }
+    follow()
+    window.addEventListener("hashchange", follow)
+    return () => window.removeEventListener("hashchange", follow)
+  }, [hasRuns, hasResult])
 
   const meta = report
     ? report.sha
-      ? t("cr.reportMetaSha", { branch: report.branch, sha: report.sha.slice(0, 7), date: formatDate(report.createdAt, lang), login: report.requestedBy })
+      ? t("cr.reportMetaSha", {
+          branch: report.branch,
+          sha: report.sha.slice(0, 7),
+          date: formatDate(report.createdAt, lang),
+          login: report.requestedBy,
+        })
       : t("cr.reportMeta", { branch: report.branch, date: formatDate(report.createdAt, lang), login: report.requestedBy })
     : ""
 
@@ -290,20 +292,6 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
     if (progress.step === "part") return t("cr.progress.part", { part: progress.part, parts: progress.parts })
     const key = stepKey(progress.step)
     return key ? t(key) : t("cr.status.running")
-  }
-
-  function fixStatusText(fix: ReportFix): string {
-    if (fix.status === "queued") return t("cr.status.queued")
-    if (fix.status === "running") {
-      const progress = fixProgress(fix)
-      if (progress.total > 0 && progress.done >= progress.total) return t("cr.fixes.opening")
-      return fix.progress && fix.progress.parts > 1 ? t("cr.fixes.progress", fix.progress) : t("cr.fix.fixing")
-    }
-    if (fix.status === "failed") return t("cr.fix.error")
-    const counts = outcomeCounts(fix)
-    return OUTCOME_ORDER.filter((status) => counts[status] > 0)
-      .map((status) => `${t(`cr.fix.outcome.${status}`)}: ${counts[status]}`)
-      .join(" · ")
   }
 
   return (
@@ -395,259 +383,132 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
       )}
 
       {report && result && (
-        <article>
-          <ScaleStrip severities={result.findings.map((finding) => finding.severity)} />
-          {severityCounts(result.findings).length > 0 && (
-            <div className="cr-legend" aria-label={t("cr.scaleLabel")}>
-              {severityCounts(result.findings).map((entry) => (
-                <span key={entry.severity}>
-                  <i className={`cr-mark sev-${entry.severity}`} aria-hidden="true" />
-                  {entry.count} {t(`cr.severity.${entry.severity}`).toLowerCase()}
-                </span>
-              ))}
-            </div>
+        <article className="rv-report">
+          {anchor === "mismatch" && (
+            <p role="alert" className="rv-warning">
+              {t("cr.anchor.mismatch")}
+            </p>
           )}
-          <p className="cr-risk">
-            {t(`cr.risk.${result.risk}`)}, {findingsLabel(result.findings.length)}
-          </p>
-          <Html className="cr-md" html={markdown(result.summary)} />
-
-          {result.recommendations.length > 0 && (
-            <section className="cr-section">
-              <h2 className="t-h2">{t("cr.recommendations")}</h2>
-              <ol className="cr-recs">
-                {result.recommendations.map((item, index) => (
-                  <Html key={index} as="li" html={inlineMarkdown(item)} />
-                ))}
-              </ol>
-            </section>
-          )}
-
-          {fixes.length > 0 && (
-            <section className="cr-section" id="fixes">
-              <h2 className="t-h2">
-                {t("cr.fixes.title")} {fixing && <span className="cr-live">{t("cr.live")}</span>}
-              </h2>
-              <ul className="cr-rows">
-                {fixes.map((fix) => {
-                  const pullUrl = fix.pull ? githubLink(fix.pull.url) : null
-                  const single = fix.scope === "finding" ? findingTitles.get(fix.findingIds[0] ?? "") : undefined
-                  const progress = fixProgress(fix)
-                  const active = isActiveFix(fix)
-                  return (
-                    <li key={fix.id}>
-                      <div style={{ flex: 1 }}>
-                        {single !== undefined ? (
-                          <Html as="span" className="name" html={inlineMarkdown(single)} />
-                        ) : (
-                          <span className="name">{t("cr.fixes.all", { count: fix.findingIds.length })}</span>
-                        )}
-                        <div className="meta">
-                          {fixStatusText(fix)}
-                          {" · "}
-                          {t("cr.fixes.meta", { login: fix.requestedBy, date: formatDate(fix.createdAt, lang) })}
-                          {fix.usage && typeof fix.usage.costUsd === "number" && <>, {t("cr.fixes.cost", { cost: usd(fix.usage.costUsd) })}</>}
-                        </div>
-                        {active && (
-                          <>
-                            <ProgressBar percent={progress.percent} label={t("cr.fixes.title")} />
-                            <div className="meta">
-                              {t("cr.fixes.percent", { done: progress.done, total: progress.total, fixed: progress.fixed })} · {progress.percent}%
-                            </div>
-                          </>
-                        )}
-                        {fix.status === "failed" && fix.error && <div className="meta">{fix.error}</div>}
-                        {fix.status === "done" && !fix.pull && <div className="meta">{t("cr.fixes.noPull")}</div>}
-                      </div>
-                      {fix.pull && (
-                        <div className="actions">
-                          {pullUrl ? (
-                            <a className="cr-link" href={pullUrl} rel="noopener noreferrer">
-                              {t("cr.fixes.pull", { number: fix.pull.number })} ↗
-                            </a>
-                          ) : (
-                            <span className="cr-link">{t("cr.fixes.pull", { number: fix.pull.number })}</span>
-                          )}
-                        </div>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
-          )}
-
-          <section className="cr-section">
-            <h2 className="t-h2">{t("cr.findingsTitle")}</h2>
-            {overall && fixes.length > 0 && overall.total > 0 && (
-              <div className="cr-fix-summary">
-                <p>
-                  <strong>{t("cr.fixes.reportProgress", { fixed: overall.fixed, total: overall.total })}</strong> · {overall.percent}%
-                  {overall.fixing > 0 && <> · {t("cr.fixes.reportFixing", { count: overall.fixing })}</>}
-                </p>
-                <ProgressBar percent={overall.percent} label={t("cr.fixes.reportProgress", { fixed: overall.fixed, total: overall.total })} />
-              </div>
-            )}
-            {canFix && openFindings > 0 && (
-              <div className="cr-fix-all">
-                <p>{t("cr.fix.allHint")}</p>
-                <form method="post" action={fixAction}>
-                  <input type="hidden" name="_csrf" value={csrf ?? ""} />
-                  <button className="btn-primary btn-sm btn-inline" type="submit">
-                    {t("cr.fix.all", { count: openFindings })}
-                  </button>
-                </form>
-              </div>
-            )}
-            {result.findings.length === 0 ? (
-              <p className="t-small">{t("cr.noFindings")}</p>
-            ) : (
-              groupBySeverity(result.findings).map((group) => (
-                <div className="cr-group" key={group.severity}>
-                  <h3>
-                    <i className={`cr-mark sev-${group.severity}`} aria-hidden="true" />
-                    {t(`cr.severity.${group.severity}`)} ({group.findings.length})
-                  </h3>
-                  {group.findings.map((finding) => {
-                    const fixState = fixStates.get(finding.id)
-                    const pull = fixState?.kind === "fixed" ? fixState.pull : null
-                    const pullUrl = pull ? githubLink(pull.url) : null
-                    const note = fixState?.kind === "fixed" || fixState?.kind === "outcome" ? fixState.note : ""
-                    const sendable = canFix && !covered.has(finding.id)
-                    const pickForm =
-                      sendable && csrf && fixState?.kind === "outcome" ? { action: fixAction, csrf, findingId: finding.id, fromFix: fixState.fixId } : null
-                    const options = fixState?.kind === "outcome" ? fixState.options : []
-                    const change = fixState?.kind === "outcome" ? fixState.change : null
-                    const category = categoryKey(finding.category)
-                    return (
-                      <div className="cr-finding" id={`finding-${finding.id}`} key={finding.id}>
-                        <h4>
-                          <span className={`cr-mark sev-${finding.severity}`} title={t(`cr.severity.${finding.severity}`)} />
-                          <Html as="span" html={inlineMarkdown(finding.title)} />
-                        </h4>
-                        <p className="where">
-                          <a href={findingUrl(repoRef, report, finding)} rel="noopener noreferrer">
-                            {finding.path}
-                          </a>
-                          ,{" "}
-                          {finding.endLine > finding.startLine
-                            ? t("cr.lines", { start: finding.startLine, end: finding.endLine })
-                            : t("cr.line", { start: finding.startLine })}
-                          , {category ? t(category) : finding.category}
-                        </p>
-                        <Html className="cr-md" html={markdown(finding.explanation)} />
-                        {finding.recommendation && (
-                          <div className="advice">
-                            <p>
-                              <strong>{t("cr.recommendation")}.</strong> <Html as="span" html={inlineMarkdown(finding.recommendation)} />
-                            </p>
-                          </div>
-                        )}
-                        {(fixState || sendable) && (
-                          <div className="fix">
-                            <div className="fix-state">
-                              {fixState?.kind === "fixing" && <span className="tag cr-live">{t("cr.fix.fixing")}</span>}
-                              {fixState?.kind === "fixing" && fixState.choice?.kind === "option" && (
-                                <span className="note">
-                                  {t("cr.fix.applyingOption", { number: fixState.choice.number })}{" "}
-                                  <Html as="span" html={inlineMarkdown(fixState.choice.title)} />
-                                </span>
-                              )}
-                              {fixState?.kind === "fixing" && fixState.choice?.kind === "apply" && <span className="note">{t("cr.fix.applyingChange")}</span>}
-                              {fixState?.kind === "fixed" &&
-                                (pull ? (
-                                  pullUrl ? (
-                                    <a className="cr-link" href={pullUrl} rel="noopener noreferrer">
-                                      {t("cr.fix.fixedIn", { number: pull.number })} ↗
-                                    </a>
-                                  ) : (
-                                    <span className="tag">{t("cr.fix.fixedIn", { number: pull.number })}</span>
-                                  )
-                                ) : (
-                                  <span className="tag">{t("cr.fix.fixedPending")}</span>
-                                ))}
-                              {fixState?.kind === "outcome" && <span className="tag">{t(`cr.fix.outcome.${fixState.status}`)}</span>}
-                              {fixState?.kind === "error" && <span className="tag">{t("cr.fix.error")}</span>}
-                              {note && !isBlockNote(note) && <Html as="span" className="note" html={inlineMarkdown(note)} />}
-                              {fixState?.kind === "error" && fixState.error && <span className="note">{fixState.error}</span>}
-                            </div>
-                            {sendable && (
-                              <form method="post" action={fixAction}>
-                                <input type="hidden" name="_csrf" value={csrf ?? ""} />
-                                <input type="hidden" name="findingId" value={finding.id} />
-                                <button className="btn-ghost btn-sm btn-inline" type="submit">
-                                  {fixState ? t("cr.tryAgain") : t("cr.fix.one")}
-                                </button>
-                              </form>
-                            )}
-                          </div>
-                        )}
-                        {note && isBlockNote(note) && <FixNote note={note} />}
-                        {options.length > 0 && <FixOptions options={options} form={pickForm} />}
-                        {change && <PreparedChangeBlock change={change} form={pickForm} />}
-                      </div>
-                    )
-                  })}
+          <Findings
+            key={path}
+            result={result}
+            states={fixStates}
+            bulk={
+              canFix &&
+              openFindings > 0 && (
+                <div className="cr-fix-all">
+                  <p>
+                    {t("cr.fix.allHint")} {t("cr.rv.scope")}
+                  </p>
+                  <form method="post" action={fixAction}>
+                    <input type="hidden" name="_csrf" value={csrf ?? ""} />
+                    <button className="btn-primary btn-sm btn-inline" type="submit">
+                      {t("cr.fix.all", { count: openFindings })}
+                    </button>
+                  </form>
                 </div>
-              ))
-            )}
-          </section>
-
-          <section className="cr-section">
-            <h2 className="t-h2">{t("cr.architecture")}</h2>
-            <Html className="cr-md" html={markdown(result.architecture)} />
-          </section>
-
-          {result.strengths.length > 0 && (
-            <section className="cr-section">
-              <h2 className="t-h2">{t("cr.strengths")}</h2>
-              <ul className="cr-md" style={{ paddingLeft: 20, listStyle: "square" }}>
-                {result.strengths.map((item, index) => (
-                  <Html key={index} as="li" html={inlineMarkdown(item)} />
-                ))}
-              </ul>
-            </section>
+              )
+            }
+          >
+            {(finding) => {
+              const fixState = fixStates.get(finding.id)
+              const pull = fixState?.kind === "fixed" ? fixState.pull : null
+              const pullUrl = pull ? githubLink(pull.url) : null
+              const note = fixState?.kind === "fixed" || fixState?.kind === "outcome" ? fixState.note : ""
+              const sendable = canFix && !covered.has(finding.id)
+              const pickForm =
+                sendable && csrf && fixState?.kind === "outcome"
+                  ? { action: fixAction, csrf, findingId: finding.id, fromFix: fixState.fixId }
+                  : null
+              const options = fixState?.kind === "outcome" ? fixState.options : []
+              const change = fixState?.kind === "outcome" ? fixState.change : null
+              const category = categoryKey(finding.category)
+              return (
+                <>
+                  <p className="where">
+                    <a href={findingUrl(repoRef, report, finding)} rel="noopener noreferrer">
+                      {finding.path}
+                    </a>
+                    ,{" "}
+                    {finding.endLine > finding.startLine
+                      ? t("cr.lines", { start: finding.startLine, end: finding.endLine })
+                      : t("cr.line", { start: finding.startLine })}
+                    , {category ? t(category) : finding.category}
+                  </p>
+                  <Html className="cr-md" html={markdown(finding.explanation)} />
+                  {finding.recommendation && (
+                    <div className="advice">
+                      <p>
+                        <strong>{t("cr.recommendation")}.</strong> <Html as="span" html={inlineMarkdown(finding.recommendation)} />
+                      </p>
+                    </div>
+                  )}
+                  {(fixState || sendable) && (
+                    <div className="fix">
+                      <div className="fix-state">
+                        {fixState?.kind === "fixing" && <span className="tag cr-live">{t("cr.fix.fixing")}</span>}
+                        {fixState?.kind === "fixing" && fixState.choice?.kind === "option" && (
+                          <span className="note">
+                            {t("cr.fix.applyingOption", { number: fixState.choice.number })}{" "}
+                            <Html as="span" html={inlineMarkdown(fixState.choice.title)} />
+                          </span>
+                        )}
+                        {fixState?.kind === "fixing" && fixState.choice?.kind === "apply" && (
+                          <span className="note">{t("cr.fix.applyingChange")}</span>
+                        )}
+                        {fixState?.kind === "fixed" &&
+                          (pull ? (
+                            pullUrl ? (
+                              <a className="cr-link" href={pullUrl} rel="noopener noreferrer">
+                                {t("cr.fix.fixedIn", { number: pull.number })} ↗
+                              </a>
+                            ) : (
+                              <span className="tag">{t("cr.fix.fixedIn", { number: pull.number })}</span>
+                            )
+                          ) : (
+                            <span className="tag">{t("cr.fix.fixedPending")}</span>
+                          ))}
+                        {fixState?.kind === "outcome" && <span className="tag">{t(`cr.fix.outcome.${fixState.status}`)}</span>}
+                        {fixState?.kind === "error" && <span className="tag">{t("cr.fix.error")}</span>}
+                        {note && !isBlockNote(note) && <Html as="span" className="note" html={inlineMarkdown(note)} />}
+                        {fixState?.kind === "error" && fixState.error && <span className="note">{fixState.error}</span>}
+                      </div>
+                      {sendable && (
+                        <form method="post" action={fixAction}>
+                          <input type="hidden" name="_csrf" value={csrf ?? ""} />
+                          <input type="hidden" name="findingId" value={finding.id} />
+                          <button className="btn-ghost btn-sm btn-inline" type="submit">
+                            {fixState ? t("cr.tryAgain") : t("cr.fix.one")}
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  )}
+                  {note && isBlockNote(note) && <FixNote note={note} />}
+                  {options.length > 0 && <FixOptions options={options} form={pickForm} />}
+                  {change && <PreparedChangeBlock change={change} form={pickForm} />}
+                </>
+              )
+            }}
+          </Findings>
+          {hasRuns && (
+            <details id="fixes" className="rv-fold">
+              <summary>
+                <OrbitIcon name="bars" />
+                <span>{t("cr.rv.history")}</span>
+                <b>{fixes.length}</b>
+                {fixing && <span className="cr-live">{t("cr.live")}</span>}
+              </summary>
+              <RunHistory fixes={fixes} titles={findingTitles} />
+            </details>
           )}
-
-          <footer className="cr-facts">
-            {report.coverage && (
-              <p>
-                {t("cr.coverage", {
-                  read: report.coverage.filesRead,
-                  total: report.coverage.filesTotal,
-                  chars: compact(report.coverage.charsRead, lang),
-                  charsTotal: compact(report.coverage.charsTotal, lang),
-                })}
-              </p>
-            )}
-            {report.usage && typeof report.usage.costUsd === "number" && <p>{t("cr.cost", { cost: usd(report.usage.costUsd) })}</p>}
-            {anchor === "verified" && report.anchor && (
-              <p>
-                {t("cr.anchor.verified", { network: report.anchor.network, seq: report.anchor.seq })}
-                {txUrl && (
-                  <>
-                    {" "}
-                    <a href={txUrl} rel="noopener noreferrer">
-                      {t("cr.anchor.transaction")}
-                      {report.anchor.txHash ? ` ${shortId(report.anchor.txHash, 6, 6)}` : ""} ↗
-                    </a>
-                  </>
-                )}
-                {contractUrl && (
-                  <>
-                    {" · "}
-                    <a href={contractUrl} rel="noopener noreferrer">
-                      {t("cr.anchor.contract")}
-                      {report.anchor.contractId ? ` ${shortId(report.anchor.contractId)}` : ""} ↗
-                    </a>
-                  </>
-                )}
-              </p>
-            )}
-            {anchor === "mismatch" && <p className="mismatch">{t("cr.anchor.mismatch")}</p>}
-            {anchor === "unrecorded" && <p>{t("cr.anchor.unrecorded")}</p>}
-            {anchor === null && report.anchor && <p>{t("cr.anchor.unknown")}</p>}
-          </footer>
+          <details id="technical" className="rv-fold">
+            <summary>
+              <OrbitIcon name="code" />
+              <span>{t("cr.rv.original")}</span>
+            </summary>
+            <TechnicalReport report={report} result={result} anchor={anchor} />
+          </details>
         </article>
       )}
     </>
