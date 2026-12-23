@@ -261,6 +261,20 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
   const findingTitles = new Map((report?.result?.findings ?? []).map((finding) => [finding.id, finding.title]))
   const hasResult = result !== null
   const hasRuns = fixes.length > 0 && hasResult
+  useEffect(() => {
+    if (!hasResult) return
+    function follow() {
+      if (location.hash !== "#fixes" && location.hash !== "#technical") return
+      const section = document.getElementById(location.hash.slice(1))
+      if (!(section instanceof HTMLDetailsElement)) return
+      section.open = true
+      section.scrollIntoView?.({ block: "start" })
+    }
+    follow()
+    window.addEventListener("hashchange", follow)
+    return () => window.removeEventListener("hashchange", follow)
+  }, [hasRuns, hasResult])
+
   const meta = report
     ? report.sha
       ? t("cr.reportMetaSha", {

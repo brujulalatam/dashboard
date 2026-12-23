@@ -4,7 +4,7 @@
  * while it is written or fixed.
  */
 
-import { act, fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { CodeReviewAccess } from "@/screens/code-review/access"
 import { CodeReviewHome } from "@/screens/code-review/home"
 import { CodeReviewRepository } from "@/screens/code-review/repository"
@@ -371,6 +371,19 @@ describe("report", () => {
       expect(await screen.findByText(es["cr.rv.state.proposal"])).toBeVisible()
       expect(container.querySelector("#detail-f1")).toBeVisible()
       expect(container.querySelector("#detail-f1 a.cr-link")).toBeVisible()
+    } finally {
+      window.history.replaceState(null, "", "/")
+    }
+  })
+
+  test("the bulk fix return link opens history and keeps the initial recommendations separate", async () => {
+    window.history.replaceState(null, "", "#fixes")
+    try {
+      useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes: [reportFix()] } }, "GET /repos": { body: REPOS } })
+      const {container} = render(<CodeReviewReport {...props} />)
+      await screen.findByText(es["cr.rv.original"])
+      await waitFor(() => expect(container.querySelector("#fixes")).toHaveAttribute("open"))
+      expect(screen.getByText(es["cr.rv.original"]).closest("details")).not.toHaveAttribute("open")
     } finally {
       window.history.replaceState(null, "", "/")
     }
