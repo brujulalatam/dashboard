@@ -1075,6 +1075,7 @@ export const es = {
   "cr.access.decided": "{date}, por {login}",
   "cr.access.installedOn": "Lyzard instalado en {accounts}",
   "cr.directory.repo": "Buscar repositorio u organización",
+  "cr.directory.person": "Buscar persona o cuenta de GitHub",
   "cr.directory.results": "Resultados · {count}",
   "cr.directory.empty": "No encontramos coincidencias",
   "cr.directory.reset": "Limpiar búsqueda",

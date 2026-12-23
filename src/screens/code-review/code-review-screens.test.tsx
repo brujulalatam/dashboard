@@ -140,6 +140,10 @@ describe("waitlist", () => {
       [...container.querySelectorAll(`form[action="/code-review/access/${id}"] input[name="status"]`)].map((input) => input.getAttribute("value"))
     expect(offered(9)).toEqual(["approved", "blocked"])
     expect(offered(10)).toEqual(["blocked"])
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ACME" } })
+    expect(offered(9)).toEqual(["approved", "blocked"])
+    expect(offered(10)).toEqual([])
+    expect(screen.queryByText(es["cr.access.nobodyWaiting"])).toBeNull()
   })
 
   test("the access page sends anyone else away", async () => {
