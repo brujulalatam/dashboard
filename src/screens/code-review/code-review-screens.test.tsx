@@ -247,6 +247,8 @@ describe("report", () => {
     const writeText = vi.fn(async () => undefined)
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
     const { container } = render(<CodeReviewReport {...props} />)
+    await screen.findByText(es["cr.rv.state.decision"])
+    fireEvent.click(container.querySelector("#finding-f1 button[aria-expanded]")!)
     const copy = await screen.findByRole("button", { name: es["cr.fix.copyDiff"] })
     expect(container.querySelector(".cr-fix-note pre code")?.textContent).toContain("+permissions:")
     expect(screen.getByText("GitHub refused the workflow change.")).toBeInTheDocument()
@@ -287,6 +289,8 @@ describe("report", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
     const { container } = render(<CodeReviewReport {...props} />)
 
+    await screen.findByText(es["cr.rv.state.decision"])
+    fireEvent.click(container.querySelector("#finding-f1 button[aria-expanded]")!)
     const second = await screen.findByRole("button", { name: es["cr.fix.options.pick"].replace("{number}", "2") })
     const form = second.closest("form")!
     expect(form.getAttribute("action")).toMatch(/\/reports\/r1\/fixes$/)
@@ -314,6 +318,8 @@ describe("report", () => {
       "GET /repos": { body: { ...REPOS, repos: REPOS.repos.map((repo) => ({ ...repo, canWrite: false })) } },
     })
     const { container } = render(<CodeReviewReport {...props} />)
+    await screen.findByText(es["cr.rv.state.decision"])
+    fireEvent.click(container.querySelector("#finding-f1 button[aria-expanded]")!)
     expect(await screen.findByText("Pin by digest")).toBeInTheDocument()
     expect(container.querySelector("form[action$='/fixes']")).toBeNull()
     expect(screen.queryByRole("button", { name: es["cr.fix.change.apply"] })).toBeNull()
@@ -326,8 +332,86 @@ describe("report", () => {
     ]
     useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } }, "GET /repos": { body: REPOS } })
     const { container } = render(<CodeReviewReport {...props} />)
+    fireEvent.click(await screen.findByRole("button", { name: es["cr.rv.tab.running"] + " 1" }))
+    fireEvent.click(container.querySelector("#finding-f1 button[aria-expanded]")!)
     expect(await screen.findByText(es["cr.fix.applyingOption"].replace("{number}", "2"), { exact: false })).toBeInTheDocument()
     expect(container.innerHTML).toContain("Pin by <strong>tag</strong>")
+  })
+
+  test("pending decisions come first and filtering does not narrow the bulk action", async () => {
+    const fixes = [reportFix({ pull: null, findingIds: ["f1", "f2"], outcomes: [
+      { findingId: "f1", status: "not-a-problem", note: "Expected." },
+      { findingId: "f2", status: "human", note: "Pick a policy." },
+    ] })]
+    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } }, "GET /repos": { body: REPOS } })
+    const { container } = render(<CodeReviewReport {...props} />)
+    const search = await screen.findByRole("searchbox")
+    expect(container.querySelector("#finding-f1")).toBeNull()
+    expect(container.querySelector("#detail-f2")).not.toBeVisible()
+    expect(screen.getByText(es["cr.fix.all"].replace("{count}", "2"))).toBeInTheDocument()
+    fireEvent.change(search, {target: {value: "sin coincidencias"}})
+    fireEvent.click(screen.getByText(es["cr.rv.show"]))
+    expect(container.querySelectorAll(".rv-card")).toHaveLength(2)
+    fireEvent.change(search, {target: {value: "LONG LÍNE"}})
+    expect(container.querySelector("#finding-f2")).toBeInTheDocument()
+    expect(container.querySelector("#finding-f1")).toBeNull()
+    fireEvent.click(screen.getByText(es["cr.rv.clear"]))
+    fireEvent.click(screen.getByText(es["cr.rv.filters"]))
+    fireEvent.change(screen.getByLabelText(es["cr.rv.status"]), {target: {value: "dismissed"}})
+    expect(container.querySelector("#finding-f1")).toBeInTheDocument()
+    expect(container.querySelector("#finding-f2")).toBeNull()
+    expect(screen.getByLabelText(es["cr.rv.difficulty"])).toBeDisabled()
+  })
+
+  test("returning to an individual fix reveals its PR even with pending findings", async () => {
+    window.history.replaceState(null, "", "#finding-f1")
+    try {
+      useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes: [reportFix()] } }, "GET /repos": { body: REPOS } })
+      const {container} = render(<CodeReviewReport {...props} />)
+      expect(await screen.findByText(es["cr.rv.state.proposal"])).toBeVisible()
+      expect(container.querySelector("#detail-f1")).toBeVisible()
+      expect(container.querySelector("#detail-f1 a.cr-link")).toBeVisible()
+    } finally {
+      window.history.replaceState(null, "", "/")
+    }
+  })
+
+  test("run filters retain the original order and the PR link without counting decisions as open tasks", async () => {
+    const fixes = [
+      reportFix({ id: "later", pull: null, outcomes: [{ findingId: "f2", status: "human", note: "Choose a policy" }], findingIds: ["f2"] }),
+      reportFix(),
+    ]
+    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } }, "GET /repos": { body: REPOS } })
+    const { container } = render(<CodeReviewReport {...props} />)
+    fireEvent.click(await screen.findByText(es["cr.rv.history"]))
+    const log = container.querySelector("#fixes")!
+    expect(log.querySelectorAll("li")).toHaveLength(2)
+    fireEvent.click(log.querySelectorAll("button")[1]!)
+    expect(log.querySelectorAll("li")).toHaveLength(1)
+    expect(log.querySelector(".rv-index")).toHaveTextContent("01")
+    expect(log.querySelector("a")).toHaveAttribute("href", fixes[1]!.pull!.url)
+    fireEvent.click(log.querySelectorAll("button")[2]!)
+    expect(log.querySelector(".rv-index")).toHaveTextContent("02")
+    expect(log.querySelector("a")).toBeNull()
+    fireEvent.click(log.querySelectorAll("button")[3]!)
+    expect(screen.getByText(es["cr.rv.run.empty"])).toBeInTheDocument()
+  })
+
+  test("the original review keeps evidence visible while switching sections", async () => {
+    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified" } }, "GET /repos": { body: REPOS } })
+    const { container } = render(<CodeReviewReport {...props} />)
+    fireEvent.click(await screen.findByText(es["cr.rv.original"]))
+    const panel = container.querySelector("#technical")!
+    expect(panel.querySelector("progress")).toHaveAttribute("value", "40")
+    expect(panel.querySelector("progress")).toHaveAttribute("max", "42")
+    fireEvent.click(screen.getByText(es["cr.rv.recommendations"]))
+    expect(screen.getByText("Rotate the secret")).toBeVisible()
+    fireEvent.click(screen.getByText(es["cr.architecture"]))
+    expect(screen.getByText("Astro pages over a typed client.")).toBeVisible()
+    fireEvent.click(screen.getByText(es["cr.strengths"]))
+    expect(screen.getByText("Typed client")).toBeVisible()
+    expect(panel.querySelectorAll("a")).toHaveLength(2)
+    expect(screen.getByText(es["cr.rv.verified"])).toBeVisible()
   })
 
   test("a missing report says so", async () => {
