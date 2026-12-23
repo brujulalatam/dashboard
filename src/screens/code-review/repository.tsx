@@ -5,14 +5,28 @@
  */
 
 import { useEffect } from "react"
-import { CrNotice, GitHubAccount, LoadError, ScaleStrip, SignInPanel, Skeleton, SkeletonAccount, SkeletonRows } from "@/components/code-review/ui"
+import { CrNotice, GitHubAccount, LoadError, SignInPanel, Skeleton, SkeletonAccount, SkeletonRows } from "@/components/code-review/ui"
 import { CodeReviewLoadError, codeReviewData, loadNotice } from "@/lib/code-review-client"
 import { compact, formatDate, githubLink, pullSummary } from "@/lib/code-review-format"
 import { repoPath, withNotice, type Notice } from "@/lib/code-review-paths"
-import type { ProjectReport } from "@/lib/code-review-types"
+import { SEVERITIES, type ProjectReport, type Severity } from "@/lib/code-review-types"
 import { useI18n } from "@/lib/i18n"
 import { useRouter } from "@/lib/navigation"
+import { OrbitIcon } from "@/components/orbit-icon"
 import { useLoad } from "@/screens/code-review/use-load"
+
+function Impact({ levels }: { levels: Severity[] }) {
+  const { t } = useI18n()
+  if (!levels.length) return null
+  return (
+    <div className="cw-impact" role="group" aria-label={t("cr.scaleLabel")}>
+      {SEVERITIES.map((level) => {
+        const count = levels.filter((value) => value === level).length
+        return count ? <span key={level} data-level={level}>{t(`cr.severity.${level}`)} <b>{count}</b></span> : null
+      })}
+    </div>
+  )
+}
 
 export type CodeReviewRepositoryProps = {
   owner: string
@@ -56,11 +70,10 @@ export function CodeReviewRepository({ owner, repo, signedIn, notice, path }: Co
 
   function reportLine(report: ProjectReport): string {
     const findings = report.result?.findings.length ?? 0
-    const status =
-      report.status === "done" && report.result
-        ? `${t(`cr.risk.${report.result.risk}`)}, ${findings === 1 ? t("cr.findings.one") : t("cr.findings.other", { count: findings })}`
-        : t(`cr.status.${report.status}`)
-    return `${formatDate(report.createdAt, lang)}, ${status}`
+    const date = formatDate(report.createdAt, lang)
+    if (report.status !== "done" || !report.result) return date
+    const summary = `${t(`cr.risk.${report.result.risk}`)}, ${findings === 1 ? t("cr.findings.one") : t("cr.findings.other", { count: findings })}`
+    return `${date} · ${summary}`
   }
 
   return (
@@ -113,8 +126,8 @@ export function CodeReviewRepository({ owner, repo, signedIn, notice, path }: Co
 
       {ready && (
         <>
-          <section className="cr-section">
-            <h2 className="t-h2">{t("cr.projectReview")}</h2>
+          <section className="cr-section cw-launch">
+            <h2 className="t-h2"><OrbitIcon name="spark" />{t("cr.projectReview")}</h2>
             <p className="t-small" style={{ maxWidth: "68ch" }}>
               {budget !== null ? t("cr.projectIntro", { budget: compact(budget, lang) }) : t("cr.projectIntroNoBudget")}
             </p>
@@ -141,25 +154,27 @@ export function CodeReviewRepository({ owner, repo, signedIn, notice, path }: Co
               </p>
             )}
 
-            <h3 className="t-h3" style={{ marginTop: 24 }}>
-              {t("cr.pastReports")}
-            </h3>
+          </section>
+          <section className="cr-section">
+            <h2 className="t-h2"><OrbitIcon name="bars" />{t("cr.pastReports")} <span className="cw-count">{ready.data.reports.length}</span></h2>
             {ready.data.reports.length === 0 ? (
               <div className="state">
                 <p className="state-title">{t("cr.noReports")}</p>
               </div>
             ) : (
-              <ul className="cr-rows">
+              <ul className="cr-rows cw-history">
                 {ready.data.reports.map((report) => (
                   <li key={report.id}>
                     <div>
                       <a className="name" href={`${base}/reports/${encodeURIComponent(report.id)}`}>
                         {report.branch}
                       </a>
+                      {report.sha && <code className="cw-sha">{report.sha.slice(0, 7)}</code>}
                       <div className="meta">{reportLine(report)}</div>
                     </div>
+                    <span className="cw-status" data-status={report.status}>{t(`cr.status.${report.status}`)}</span>
                     {report.status === "done" && (
-                      <ScaleStrip severities={(report.result?.findings ?? []).map((finding) => finding.severity)} variant="mini" />
+                      <Impact levels={(report.result?.findings ?? []).map((finding) => finding.severity)} />
                     )}
                   </li>
                 ))}
@@ -168,7 +183,7 @@ export function CodeReviewRepository({ owner, repo, signedIn, notice, path }: Co
           </section>
 
           <section className="cr-section">
-            <h2 className="t-h2">{t("cr.pullRequests")}</h2>
+            <h2 className="t-h2"><OrbitIcon name="code" />{t("cr.pullRequests")} <span className="cw-count">{ready.data.pulls.length}</span></h2>
             {ready.data.pulls.length === 0 ? (
               <div className="state">
                 <p className="state-title">{t("cr.noPullRequests")}</p>
@@ -193,7 +208,7 @@ export function CodeReviewRepository({ owner, repo, signedIn, notice, path }: Co
                         <span className="tags">
                           {pull.draft && <span className="tag">{t("cr.draft")}</span>}
                           {status?.label && (
-                            <span className="tag" style={{ color: "var(--text)", borderColor: "var(--text)" }}>
+                            <span className="tag">
                               {t(status.label)}
                             </span>
                           )}
@@ -220,7 +235,7 @@ export function CodeReviewRepository({ owner, repo, signedIn, notice, path }: Co
                         </div>
                       </div>
                       <div className="actions">
-                        {status && status.severities.length > 0 && <ScaleStrip severities={status.severities} variant="mini" />}
+                        {status && status.severities.length > 0 && <Impact levels={status.severities} />}
                         {canWrite && csrf && (
                           <form method="post" action={`${base}/pulls/${pull.number}/review`}>
                             <input type="hidden" name="_csrf" value={csrf} />
