@@ -8,7 +8,7 @@ export default function CodeReviewReportIsland({ address, lang, theme, pathname,
   return (
     <Providers lang={lang} theme={theme} pathname={pathname} search={search}>
       <AppShell address={address}>
-        <div className="page project-report-page">
+        <div className="page review-page">
           <CodeReviewReport {...screen} />
         </div>
       </AppShell>

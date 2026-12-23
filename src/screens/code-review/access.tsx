@@ -4,7 +4,9 @@
  * code review action.
  */
 
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
+import { OrbitIcon } from "@/components/orbit-icon"
+import { DirectorySearch, NoMatches } from "@/screens/code-review/directory"
 import { CrNotice, GitHubAccount, LoadError, SignInPanel, SkeletonAccount, SkeletonRows } from "@/components/code-review/ui"
 import { CodeReviewLoadError, codeReviewData, loadNotice } from "@/lib/code-review-client"
 import { avatarUrl, formatDate } from "@/lib/code-review-format"
@@ -43,8 +45,8 @@ function People({ title, empty, people, csrf }: { title: string; empty?: string;
   const { t, lang } = useI18n()
   if (people.length === 0 && !empty) return null
   return (
-    <section style={{ marginBottom: 28 }}>
-      <h2 className="section-label">{title}</h2>
+    <section className="cw-group">
+      <h2 className="t-h2"><OrbitIcon name="user" />{title} <span className="cw-count">{people.length}</span></h2>
       {people.length === 0 ? (
         <p className="t-small">{empty}</p>
       ) : (
@@ -104,7 +106,11 @@ export function CodeReviewAccess({ signedIn, notice, path }: CodeReviewAccessPro
   const ready = signedIn && state.status === "ready" ? state.data : null
   const loading = signedIn && (state.status === "loading" || refused)
   const shownNotice = ended ? "session-ended" : state.status === "error" ? (loadNotice(state.error) ?? notice) : notice
-  const group = (status: AccessPerson["status"]) => ready?.people.filter((person) => person.status === status) ?? []
+  const [query, setQuery] = useState("")
+  const people = (ready?.people ?? []).filter(({ user, installations }) =>
+    [user.name, user.login, ...installations].some((field) => field?.toLowerCase().includes(query.trim().toLowerCase())),
+  )
+  const group = (status: AccessPerson["status"]) => people.filter((person) => person.status === status)
 
   return (
     <>
@@ -130,7 +136,9 @@ export function CodeReviewAccess({ signedIn, notice, path }: CodeReviewAccessPro
       {ready && (
         <>
           {!ready.csrf && <p className="t-small">{t("cr.notConfigured")}</p>}
-          <People title={t("cr.access.waiting")} empty={t("cr.access.nobodyWaiting")} people={group("pending")} csrf={ready.csrf} />
+          <DirectorySearch label={t("cr.directory.person")} query={query} onChange={setQuery} count={people.length} />
+          {!!query.trim() && !people.length && <NoMatches reset={() => setQuery("")} />}
+          <People title={t("cr.access.waiting")} empty={query.trim() ? undefined : t("cr.access.nobodyWaiting")} people={group("pending")} csrf={ready.csrf} />
           <People title={t("cr.access.approved")} people={group("approved")} csrf={ready.csrf} />
           <People title={t("cr.access.blocked")} people={group("blocked")} csrf={ready.csrf} />
         </>

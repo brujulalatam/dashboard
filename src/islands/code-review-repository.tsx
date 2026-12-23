@@ -4,11 +4,11 @@ import { AppShell } from "@/components/app-shell"
 import { Providers, type AppPageProps } from "@/islands/providers"
 import { CodeReviewRepository, type CodeReviewRepositoryProps } from "@/screens/code-review/repository"
 
-export default function CodeReviewRepositoryIsland({ address, lang, pathname, search, ...screen }: AppPageProps & CodeReviewRepositoryProps) {
+export default function CodeReviewRepositoryIsland({ address, lang, theme, pathname, search, ...screen }: AppPageProps & CodeReviewRepositoryProps) {
   return (
-    <Providers lang={lang} pathname={pathname} search={search}>
+    <Providers lang={lang} theme={theme} pathname={pathname} search={search}>
       <AppShell address={address}>
-        <div className="page">
+        <div className="page review-page review-workspace">
           <CodeReviewRepository {...screen} />
         </div>
       </AppShell>
