@@ -158,3 +158,43 @@
   }
 }
 }
+
+/* Project report: independent signals for workflow and impact. */
+.rv-report {
+  --rv-accent: light-dark(#593db0, #bdafff);
+  --rv-alert: light-dark(#905309, #ffca80);
+  --rv-error: light-dark(#b5223e, #ff929c);
+  --rv-info: light-dark(#235da1, #91c4ff);
+  --rv-positive: light-dark(#136149, #7dddbb);
+}
+
+/* Match the report mockup without changing other dashboard screens. */
+@supports (color: light-dark(#000, #fff)) {
+  :root:has(.project-report-page) {
+    --paper: light-dark(#f4f6fb, #0a0b10);
+    --surface: light-dark(#fff, #12131b);
+    --surface2: light-dark(#eef2fc, #171822);
+    --border: light-dark(#182b571a, #292b36);
+    --border2: light-dark(#182b5733, #323441);
+  }
+
+  .app-shell:has(.project-report-page) .app-sidebar {
+    --surface: light-dark(#101529, #12131b);
+    --surface2: light-dark(#161f39, #171822);
+    background: radial-gradient(ellipse at 0 98%, light-dark(#18235088, transparent), transparent 48%), light-dark(var(--ink), #0e0f16);
+  }
+
+  .app-shell:has(.project-report-page) .side-nav a[aria-current="page"] {
+    background: linear-gradient(115deg, light-dark(#253362, #252139), light-dark(#18213f, #252139));
+  }
+
+  .app-shell:has(.project-report-page) .app-topbar {
+    background: light-dark(var(--ink), #0a0b10);
+  }
+
+  @media (min-width: 861px) {
+    .app-shell:has(.project-report-page) .app-topbar {
+      background: light-dark(#ffffffed, #0a0b10ed);
+    }
+  }
+}
