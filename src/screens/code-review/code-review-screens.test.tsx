@@ -51,10 +51,24 @@ describe("home", () => {
     expect(await screen.findByText("brujulalatam/notes")).toBeInTheDocument()
     expect(api.calls.map((call) => call.path).sort()).toEqual(["/me", "/repos"])
     expect(container.querySelector('a[href="/code-review/brujulalatam/dashboard"]')).not.toBeNull()
-    expect(screen.getByText(es["cr.readOnly"])).toBeInTheDocument()
+    expect(screen.getByText(es["cr.readOnly"], { selector: ".tag" })).toBeInTheDocument()
     expect(container.querySelector(`a[href="${REPOS.installUrl}"]`)).not.toBeNull()
     expect(container.querySelector('form[action="/code-review/logout"] input[value="csrf-value"]')).not.toBeNull()
     expect(container.innerHTML).not.toMatch(/claude|anthropic|sonnet|opus|haiku/i)
+  })
+
+  test("permission filters combine with search and reset together", async () => {
+    useApi({ "GET /me": ME, "GET /repos": { body: REPOS } })
+    render(<CodeReviewHome signedIn notice={null} path="/code-review" />)
+    const search = await screen.findByRole("searchbox")
+    fireEvent.change(search, { target: { value: " NOTES " } })
+    expect(screen.queryByText("brujulalatam/dashboard")).toBeNull()
+    expect(screen.getByText("brujulalatam/notes")).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: es["cr.directory.write"] + " 0" }))
+    expect(screen.getByText(es["cr.directory.empty"])).toBeVisible()
+    fireEvent.click(screen.getByText(es["cr.directory.reset"]))
+    expect(search).toHaveValue("")
+    expect(screen.getByText("brujulalatam/dashboard")).toBeVisible()
   })
 
   test("signed out asks for nothing and shows the sign-in", () => {

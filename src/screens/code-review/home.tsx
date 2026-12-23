@@ -5,6 +5,9 @@
  * has not approved sees that they are on the waitlist instead of the list.
  */
 
+import { useState } from "react"
+import { OrbitIcon } from "@/components/orbit-icon"
+import { DirectorySearch, NoMatches } from "@/screens/code-review/directory"
 import { WaitlistPanel } from "@/components/access-closed"
 import { CrNotice, GitHubAccount, LoadError, SignInPanel, SkeletonAccount, SkeletonRows } from "@/components/code-review/ui"
 import { CodeReviewLoadError, codeReviewData, loadNotice } from "@/lib/code-review-client"
@@ -45,11 +48,19 @@ export function CodeReviewHome({ signedIn, notice, path }: CodeReviewHomeProps) 
   const blocked = ready?.access.status === "blocked"
   const installUrl = repos ? githubLink(repos.installUrl) : null
 
+  const [query, setQuery] = useState("")
+  const [filter, setFilter] = useState<"all" | "write" | "read">("all")
+  const matches = (repos?.repos ?? []).filter((repo) =>
+    [repo.owner + "/" + repo.name, repo.description].some((field) => field?.toLowerCase().includes(query.trim().toLowerCase())),
+  )
+  const writable = matches.filter((repo) => repo.canWrite).length
+  const visible = matches.filter((repo) => filter === "all" || repo.canWrite === (filter === "write"))
+
   return (
     <>
       <header className="cr-head">
         <div>
-          <div className="section-label">[ ] {t("cr.kicker")}</div>
+          <div className="section-label"><OrbitIcon name="code" /> {t("cr.kicker")}</div>
           <h1 className="t-hero">{listing && !waiting ? t("cr.repositories") : t("cr.title")}</h1>
           <p className="t-intro">{listing && !waiting ? t("cr.repositoriesIntro") : t("cr.intro")}</p>
           {ready?.access.admin && (
@@ -83,9 +94,23 @@ export function CodeReviewHome({ signedIn, notice, path }: CodeReviewHomeProps) 
           </div>
         ) : (
           <>
-            <ul className="cr-rows">
-              {repos.repos.map((repo) => (
+            <div className="cw-tabs">
+              {([
+                ["all", t("cr.directory.all"), matches.length],
+                ["write", t("cr.directory.write"), writable],
+                ["read", t("cr.directory.read"), matches.length - writable],
+              ] as const).map(([key, title, count]) => (
+                <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
+                  {title} <span>{count}</span>
+                </button>
+              ))}
+            </div>
+            <DirectorySearch label={t("cr.directory.repo")} query={query} onChange={setQuery} count={visible.length} />
+            {!visible.length && <NoMatches reset={() => { setQuery(""); setFilter("all") }} />}
+            <ul className="cr-rows cw-repos">
+              {visible.map((repo) => (
                 <li key={`${repo.owner}/${repo.name}`}>
+                  <span className="cw-icon"><OrbitIcon name={repo.private ? "lock" : "code"} /></span>
                   <div>
                     <a className="name" href={repoPath(repo.owner, repo.name)}>
                       {repo.owner}/{repo.name}
@@ -95,10 +120,10 @@ export function CodeReviewHome({ signedIn, notice, path }: CodeReviewHomeProps) 
                       {repo.archived && <span className="tag">{t("cr.archived")}</span>}
                       {!repo.canWrite && <span className="tag">{t("cr.readOnly")}</span>}
                     </span>
-                    {repo.description && <div className="meta">{repo.description}</div>}
+                    <div className="meta"><code>{repo.defaultBranch}</code>{repo.description && ` · ${repo.description}`}</div>
                   </div>
                   <a className="cr-link" href={repoPath(repo.owner, repo.name)} aria-hidden="true" tabIndex={-1}>
-                    →
+                    <OrbitIcon name="right" />
                   </a>
                 </li>
               ))}
