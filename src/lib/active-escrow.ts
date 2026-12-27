@@ -17,7 +17,7 @@ const KEY = "brujula_active_escrow_v1"
 const EVENT = "brujula:escrow-changed"
 
 /** Where a hire is. Mirrors the steps the bar draws. */
-export type EscrowStage = "locked" | "working" | "settled" | "refunded"
+export type EscrowStage = "locked" | "working" | "review" | "settled" | "refunded" | "disputed"
 
 export type ActiveEscrow = {
   taskId: string
@@ -26,6 +26,8 @@ export type ActiveEscrow = {
   amount: string
   stage: EscrowStage
   txUrl?: string
+  /** The payment's own page. Without it the bar links to the list. */
+  href?: string
   startedAt: number
 }
 

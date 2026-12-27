@@ -44,6 +44,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "stellar-sdk-17": "npm:@stellar/stellar-sdk@^17.5.0",
     "tailwindcss": "^4.3.5"
   },

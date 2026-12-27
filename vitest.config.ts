@@ -21,6 +21,8 @@ export default getViteConfig({
       PUBLIC_MARKETPLACE_URL: "http://localhost:5050",
       PUBLIC_MCP_META_URL: "http://localhost:9876",
       PUBLIC_LANDING_URL: "https://agentbrujula.com",
+      // `WASM_HASH` in src/test/payment-fixtures.ts.
+      PUBLIC_TRUSTLESS_WORK_WASM_HASHES: "07".repeat(32),
       PUBLIC_APP_URL: "http://localhost:3002",
       PUBLIC_STELLAR_NETWORK: "TESTNET",
     },

@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from "react"
 import { Link } from "@/components/link"
+import { usePathname } from "@/lib/navigation"
 import {
   clearActiveEscrow,
   onEscrowChange,
@@ -27,9 +28,22 @@ const STAGES: { stage: EscrowStage; key: Key }[] = [
   { stage: "settled", key: "escrowBar.settled" },
 ]
 
+/** A payment held by Trustless Work also waits for the client's review. */
+const REVIEWED: typeof STAGES = [
+  { stage: "working", key: "escrowBar.working" },
+  { stage: "review", key: "escrowBar.review" },
+  { stage: "settled", key: "escrowBar.settled" },
+]
+
+/** Ended, or stopped, outside the usual steps. */
+const ASIDE: Partial<Record<EscrowStage, Key>> = { refunded: "escrowBar.refunded", disputed: "escrowBar.disputed" }
+
 export function EscrowBar() {
   const { t } = useI18n()
-  const [escrow, setEscrow] = useState<ActiveEscrow | null>(null)
+  const pathname = usePathname()
+  const [active, setEscrow] = useState<ActiveEscrow | null>(null)
+  // These screens already show the payment itself.
+  const escrow = active?.href && (pathname === "/hire" || pathname === "/escrows") ? null : active
 
   useEffect(() => {
     const read = () => setEscrow(readActiveEscrow())
@@ -47,8 +61,10 @@ export function EscrowBar() {
 
   if (!escrow) return null
 
-  const index = STAGES.findIndex((s) => s.stage === escrow.stage)
-  const refunded = escrow.stage === "refunded"
+  const stages = escrow.href ? REVIEWED : STAGES
+  const index = stages.findIndex((s) => s.stage === escrow.stage)
+  const aside = ASIDE[escrow.stage]
+  const closed = escrow.stage === "settled" || escrow.stage === "refunded"
 
   return (
     <aside className="escrow-bar" aria-label={t("escrowBar.title")}>
@@ -59,14 +75,14 @@ export function EscrowBar() {
       <div style={{ fontSize: 13, fontWeight: 600 }}>{escrow.agent}</div>
 
       <div className="escrow-bar-amount">
-        {t("escrowBar.amount")} <b>{escrow.amount} USDC</b>
+        {t(closed ? "escrowBar.total" : "escrowBar.amount")} <b>{escrow.amount} USDC</b>
       </div>
 
       <div className="escrow-bar-flow">
-        {refunded ? (
-          <span className="active">{t("escrowBar.refunded")}</span>
+        {aside ? (
+          <span className="active">{t(aside)}</span>
         ) : (
-          STAGES.map((s, i) => (
+          stages.map((s, i) => (
             <span key={s.stage} className={i <= index ? "active" : undefined}>
               {t(s.key)}
             </span>
@@ -74,13 +90,13 @@ export function EscrowBar() {
         )}
       </div>
 
-      <Link href="/escrows" className="btn-ghost btn-sm" style={{ textDecoration: "none", width: "100%" }}>
+      <Link href={escrow.href ?? "/escrows"} className="btn-ghost btn-sm" style={{ textDecoration: "none", width: "100%" }}>
         {t("escrowBar.details")}
       </Link>
 
       {/* Dismissable once it has resolved. While funds are still locked the
           bar stays: hiding an open contract is how one gets forgotten. */}
-      {(escrow.stage === "settled" || refunded) && (
+      {closed && (
         <button
           onClick={clearActiveEscrow}
           className="t-small"

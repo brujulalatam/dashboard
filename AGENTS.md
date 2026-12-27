@@ -1,7 +1,8 @@
 # Agent notes: Brújula dashboard
 
 Astro SSR app (Node adapter, port 3002) with React islands. Read `README.md` first; the API contracts live in
-the backend repository (`docs/ARCHITECTURE.md`: Contract A for the marketplace, Contract B for code review).
+the backend repository (`docs/ARCHITECTURE.md`: Contract A for the marketplace, A3 for payments, Contract B for code
+review).
 
 ## Rules
 
@@ -24,6 +25,9 @@ the backend repository (`docs/ARCHITECTURE.md`: Contract A for the marketplace, 
 
 ## Gotchas
 
+- Payments go through Trustless Work (`src/lib/payments/`, `src/screens/payments/`). `provider.ts` is the only
+  switch; the screens of the previous escrow stay in the repository behind it. Never open the wallet for a
+  transaction that `checkStep` has not accepted.
 - `PUBLIC_*` values are inlined at build time: changing one needs a rebuild (Docker build args).
 - Cookies: `brujula_session` (wallet session, API token, an hour), `brujula_refresh` (the session's refresh
   token, renews `brujula_session` without the wallet: `src/lib/session-renewal.ts`), `brujula_code_review` (GitHub session: code

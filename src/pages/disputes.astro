@@ -1,0 +1,16 @@
+---
+/** Disputes of the payments held by Trustless Work. The API lets only admins read them. */
+import BaseLayout from "@/layouts/BaseLayout.astro"
+import DisputesIsland from "@/islands/disputes"
+import { optionalAppSession } from "@/lib/app-session"
+import { readToken } from "@/lib/code-review-session"
+import { translator } from "@/lib/i18n/translate"
+import { pageProps } from "@/lib/page"
+
+const page = pageProps(Astro)
+const { t } = translator(page.lang)
+---
+
+<BaseLayout title={t("disputes.title")} noindex>
+  <DisputesIsland client:load address={optionalAppSession(Astro.cookies)} signedIn={!!readToken(Astro.cookies)} {...page} />
+</BaseLayout>

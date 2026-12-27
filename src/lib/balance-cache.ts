@@ -9,9 +9,11 @@
  */
 
 import { STELLAR_NETWORK } from "@/lib/env"
+import { trustlessWork } from "@/lib/payments/provider"
 
 export const BALANCE_TTL_MS = 20 * 60 * 1000
-const PREFIX = `brujula_balance_v1:${STELLAR_NETWORK}:`
+/** Each provider pays in its own USDC, so each has its own balance. */
+const PREFIX = `brujula_balance_${trustlessWork ? "v2" : "v1"}:${STELLAR_NETWORK}:`
 
 export type CachedBalance = { value: string; at: number }
 
@@ -39,11 +41,20 @@ export function isFresh(cached: CachedBalance | null, now = Date.now()): boolean
   return cached !== null && now - cached.at < BALANCE_TTL_MS
 }
 
-/** Forget it, so the next screen asks again (after a payment changes it). */
+const CHANGED = "brujula:balance"
+
+/** Hear that the balance has to be asked for again. */
+export function onBalanceChange(handler: () => void): () => void {
+  window.addEventListener(CHANGED, handler)
+  return () => window.removeEventListener(CHANGED, handler)
+}
+
+/** Forget it after money moved: this screen and the next ones ask again. */
 export function forgetCachedBalance(address: string): void {
   try {
     localStorage.removeItem(PREFIX + address)
   } catch {
     // Nothing to forget.
   }
+  window.dispatchEvent(new Event(CHANGED))
 }

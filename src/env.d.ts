@@ -13,6 +13,10 @@ interface ImportMetaEnv {
   readonly PUBLIC_STELLAR_NETWORK?: string
   /** Overrides the network's default Horizon. */
   readonly PUBLIC_HORIZON_URL?: string
+  /** Who holds the money of a job: Trustless Work (default) or `brujula`, the previous escrow. */
+  readonly PUBLIC_PAYMENT_PROVIDER?: string
+  /** Trustless Work's contract code: SHA-256 hashes separated by commas. */
+  readonly PUBLIC_TRUSTLESS_WORK_WASM_HASHES?: string
   /** Cosmos Pay social sign-in: the App ID (`app_…`). */
   readonly PUBLIC_COSMOS_APP_ID?: string
   /** Cosmos Pay API base. */

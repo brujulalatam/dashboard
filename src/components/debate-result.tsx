@@ -1,4 +1,8 @@
 import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+/** Tables, which plain Markdown does not have and agents write often. */
+const plugins = [remarkGfm];
 
 interface DebateResultViewProps {
   output: string;
@@ -62,7 +66,7 @@ export function DebateResultView({ output }: DebateResultViewProps) {
     return (
       <div className="card">
         <div className="prose prose-sm max-w-none" style={{ color: "var(--muted)" }}>
-          <Markdown>{output}</Markdown>
+          <Markdown remarkPlugins={plugins}>{output}</Markdown>
         </div>
       </div>
     );
@@ -93,12 +97,12 @@ export function DebateResultView({ output }: DebateResultViewProps) {
       </div>
 
       {/* Two-panel layout */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 12 }}>
         {/* Left: Decision */}
         <div className="card" style={{ overflow: "auto", maxHeight: 700 }}>
           <div className="section-label" style={{ marginBottom: 16 }}>[ ] decision</div>
           <div className="prose prose-sm max-w-none break-words" style={{ color: "var(--muted)" }}>
-            <Markdown>{parsed.decision || ""}</Markdown>
+            <Markdown remarkPlugins={plugins}>{parsed.decision || ""}</Markdown>
           </div>
         </div>
 
@@ -107,7 +111,7 @@ export function DebateResultView({ output }: DebateResultViewProps) {
           <div className="section-label" style={{ marginBottom: 16 }}>[ ] adr document</div>
           {parsed.adr ? (
             <div className="prose prose-sm max-w-none break-words" style={{ color: "var(--muted)" }}>
-              <Markdown>{parsed.adr}</Markdown>
+              <Markdown remarkPlugins={plugins}>{parsed.adr}</Markdown>
             </div>
           ) : (
             <p style={{ fontSize: 12, color: "var(--dim)" }}>No ADR document generated.</p>
