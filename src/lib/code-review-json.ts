@@ -9,36 +9,33 @@
  */
 
 import type { APIContext } from "astro"
-import { CodeReviewApiError, type CodeReviewApi } from "@/lib/code-review-api"
+import { ApiError } from "@/lib/api-answer"
+import { answered, crossSite, refused } from "@/lib/api-forward"
+import type { CodeReviewApi } from "@/lib/code-review-api"
 import { apiFor, clearToken, readToken } from "@/lib/code-review-session"
 
-const NO_STORE = { "Cache-Control": "no-store" }
+const signInAgain = () => refused(401, "github_session_required", "Sign in with GitHub")
 
-export function jsonError(status: number, code: string): Response {
-  return Response.json({ error: code }, { status, headers: NO_STORE })
-}
+export const repositoryNotFound = () => refused(404, "repository_not_found", "GitHub has no repository with this name")
+export const reportNotFound = () => refused(404, "report_not_found", "There is no report with this id")
 
 /**
  * Answer with what `call` reads from the API for this session. A dead
- * session drops the cookie (401 `unauthorized`); other API refusals keep
- * their status and code, and an unreachable API is a 502.
+ * session drops the cookie (401); other API refusals keep their status and
+ * code, and an API that does not answer is a 502 `unreachable`.
  */
 export async function codeReviewJson<T>(
   context: Pick<APIContext, "cookies" | "request">,
   call: (api: CodeReviewApi, token: string) => Promise<T>,
 ): Promise<Response> {
   // Data for our own pages only: a cross-site request gets nothing, cookie or not.
-  if (context.request.headers.get("sec-fetch-site") === "cross-site") return jsonError(403, "forbidden")
+  if (context.request.headers.get("sec-fetch-site") === "cross-site") return crossSite()
   const token = readToken(context.cookies)
-  if (!token) return jsonError(401, "unauthorized")
-  try {
-    return Response.json(await call(apiFor(token), token), { headers: NO_STORE })
-  } catch (error) {
-    if (!(error instanceof CodeReviewApiError)) return jsonError(500, "server-error")
-    if (error.unauthorized) {
-      clearToken(context.cookies)
-      return jsonError(401, "unauthorized")
-    }
-    return error.status === 0 ? jsonError(502, "unreachable") : jsonError(error.status, error.code)
-  }
+  if (!token) return signInAgain()
+  return call(apiFor(token), token).then(answered, (error: unknown) => {
+    if (!(error instanceof ApiError)) return refused(500, "internal_error", "Something failed on our side")
+    if (!error.unauthorized) return refused(error.status || 502, error.code, error.message, error.data)
+    clearToken(context.cookies)
+    return signInAgain()
+  })
 }

@@ -4,4 +4,4 @@ import type { APIRoute } from "astro"
 import { forwardAdmin } from "@/lib/payments/admin-forward"
 
 export const POST: APIRoute = (context) =>
-  forwardAdmin(context, `/${encodeURIComponent(context.params.id ?? "")}/decision`)
+  forwardAdmin(context, `/disputes/${encodeURIComponent(context.params.id ?? "")}/decision`)

@@ -18,7 +18,7 @@ vi.mock("@/lib/navigation", async (original) => ({
   useRouter: () => ({ push: vi.fn(), replace }),
 }))
 
-const ME = { body: { user: USER, access: APPROVED, csrf: "csrf-value" } }
+const ME = { data: { user: USER, access: APPROVED, csrf: "csrf-value" } }
 const REPO = { owner: "brujulalatam", repo: "dashboard" }
 const REPORT_PATH = "GET /repos/brujulalatam/dashboard/reports/r1"
 
@@ -37,7 +37,7 @@ afterEach(() => {
 describe("home", () => {
   test("asks for the account and the repositories at once, with a skeleton meanwhile", async () => {
     const pending: Array<() => void> = []
-    const api = browserFetch({ "GET /me": ME, "GET /repos": { body: REPOS } })
+    const api = browserFetch({ "GET /me": ME, "GET /repos": { data: REPOS } })
     // Each answer waits until both requests were sent: a screen asking one after the other never loads.
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
       new Promise<Response>((resolve) => {
@@ -58,7 +58,7 @@ describe("home", () => {
   })
 
   test("permission filters combine with search and reset together", async () => {
-    useApi({ "GET /me": ME, "GET /repos": { body: REPOS } })
+    useApi({ "GET /me": ME, "GET /repos": { data: REPOS } })
     render(<CodeReviewHome signedIn notice={null} path="/code-review" />)
     const search = await screen.findByRole("searchbox")
     fireEvent.change(search, { target: { value: " NOTES " } })
@@ -79,19 +79,19 @@ describe("home", () => {
   })
 
   test("an ended session asks to sign in again", async () => {
-    useApi({ "GET /me": { status: 401, body: { error: "unauthorized" } }, "GET /repos": { status: 401, body: { error: "unauthorized" } } })
+    useApi({ "GET /me": { status: 401, code: "github_session_required" }, "GET /repos": { status: 401, code: "github_session_required" } })
     render(<CodeReviewHome signedIn notice={null} path="/code-review" />)
     expect(await screen.findByText(es["cr.notice.session-ended"])).toBeInTheDocument()
     expect(screen.getByText(es["cr.signIn"], { exact: false })).toBeInTheDocument()
   })
 
   test("an outage is an error with a retry; GitHub being down is named", async () => {
-    const api = useApi({ "GET /me": ME, "GET /repos": { status: 502, body: { error: "github-unavailable" } } })
+    const api = useApi({ "GET /me": ME, "GET /repos": { status: 502, code: "github_unavailable" } })
     render(<CodeReviewHome signedIn notice={null} path="/code-review" />)
     expect(await screen.findByText(es["cr.loadError"])).toBeInTheDocument()
     expect(screen.getByText(es["cr.notice.github-unavailable"])).toBeInTheDocument()
 
-    vi.stubGlobal("fetch", browserFetch({ "GET /me": ME, "GET /repos": { body: REPOS } }).fetch)
+    vi.stubGlobal("fetch", browserFetch({ "GET /me": ME, "GET /repos": { data: REPOS } }).fetch)
     await act(async () => screen.getByRole("button", { name: es["common.retry"] }).click())
     expect(await screen.findByText("brujulalatam/notes")).toBeInTheDocument()
     expect(api.calls).toHaveLength(2)
@@ -99,8 +99,8 @@ describe("home", () => {
 })
 
 describe("waitlist", () => {
-  const NOT_APPROVED = { status: 403, body: { error: "not-approved" } }
-  const me = (access: Partial<typeof APPROVED>) => ({ body: { user: USER, access: { ...APPROVED, ...access }, csrf: "csrf-value" } })
+  const NOT_APPROVED = { status: 403, code: "person_not_approved" }
+  const me = (access: Partial<typeof APPROVED>) => ({ data: { user: USER, access: { ...APPROVED, ...access }, csrf: "csrf-value" } })
 
   test("someone waiting is told so, and gets in once approved", async () => {
     useApi({ "GET /me": me({ status: "pending" }), "GET /repos": NOT_APPROVED })
@@ -109,7 +109,7 @@ describe("waitlist", () => {
     expect(container.querySelector('form[action="/code-review/logout"]')).not.toBeNull()
     expect(container.querySelector('a[href="/code-review/access"]')).toBeNull()
 
-    useApi({ "GET /me": ME, "GET /repos": { body: REPOS } })
+    useApi({ "GET /me": ME, "GET /repos": { data: REPOS } })
     await act(async () => screen.getByRole("button", { name: es["access.check"] }).click())
     expect(await screen.findByText("brujulalatam/notes")).toBeInTheDocument()
   })
@@ -127,13 +127,13 @@ describe("waitlist", () => {
   })
 
   test("an admin sees how many wait, and decides on each person", async () => {
-    useApi({ "GET /me": me({ admin: true, pending: 1 }), "GET /repos": { body: REPOS } })
+    useApi({ "GET /me": me({ admin: true, pending: 1 }), "GET /repos": { data: REPOS } })
     const home = render(<CodeReviewHome signedIn notice={null} path="/code-review" />)
     expect(await screen.findByText(es["cr.access.linkPending"].replace("{count}", "1"), { exact: false })).toHaveAttribute("href", "/code-review/access")
     home.unmount()
 
     const people = [accessPerson(9, "ana", { installations: ["acme"] }), accessPerson(10, "beto", { status: "approved", decidedAt: "2026-12-21T13:00:00.000Z", decidedBy: "octocat" })]
-    useApi({ "GET /me": me({ admin: true, pending: 1 }), "GET /access": { body: { people } } })
+    useApi({ "GET /me": me({ admin: true, pending: 1 }), "GET /people": { data: people } })
     const { container } = render(<CodeReviewAccess signedIn notice={null} path="/code-review/access" />)
     expect(await screen.findByText(/acme/)).toBeInTheDocument()
     const offered = (id: number) =>
@@ -147,7 +147,7 @@ describe("waitlist", () => {
   })
 
   test("the access page sends anyone else away", async () => {
-    useApi({ "GET /me": ME, "GET /access": { status: 403, body: { error: "forbidden" } } })
+    useApi({ "GET /me": ME, "GET /people": { status: 403, code: "admin_required" } })
     render(<CodeReviewAccess signedIn notice={null} path="/code-review/access" />)
     await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/code-review"))
   })
@@ -157,7 +157,7 @@ describe("repository", () => {
   test("pull requests with Lyzard's status, the project form and the reports", async () => {
     const view = repositoryView()
     view.pulls = [...view.pulls, { ...view.pulls[0], number: 13, lyzard: pullStatus({ reviewingSha: "bbbbbbb" }) }]
-    useApi({ "GET /me": ME, "GET /repos/brujulalatam/dashboard": { body: view } })
+    useApi({ "GET /me": ME, "GET /repos/brujulalatam/dashboard": { data: view } })
     const { container } = render(<CodeReviewRepository {...REPO} signedIn notice={null} path="/code-review/brujulalatam/dashboard" />)
 
     expect(await screen.findByText(es["cr.pull.verdict.request_changes"])).toBeInTheDocument()
@@ -171,14 +171,14 @@ describe("repository", () => {
   })
 
   test("without write access there are no forms", async () => {
-    useApi({ "GET /me": ME, "GET /repos/brujulalatam/dashboard": { body: repositoryView({ repo: { ...REPOS.repos[0], canWrite: false } }) } })
+    useApi({ "GET /me": ME, "GET /repos/brujulalatam/dashboard": { data: repositoryView({ repo: { ...REPOS.items[0], canWrite: false } }) } })
     const { container } = render(<CodeReviewRepository {...REPO} signedIn notice={null} path="/x" />)
     expect(await screen.findByText(es["cr.needsWrite"])).toBeInTheDocument()
     expect(container.querySelector("form[action$='/projects'], form[action$='/review']")).toBeNull()
   })
 
   test("a repository the person cannot see goes back to the list", async () => {
-    useApi({ "GET /me": ME, "GET /repos/brujulalatam/dashboard": { status: 404, body: { error: "not-found" } } })
+    useApi({ "GET /me": ME, "GET /repos/brujulalatam/dashboard": { status: 404, code: "repository_not_found" } })
     render(<CodeReviewRepository {...REPO} signedIn notice={null} path="/x" />)
     await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/code-review?notice=not-found"))
   })
@@ -188,7 +188,7 @@ describe("report", () => {
   const props = { ...REPO, id: "r1", signedIn: true, notice: null, path: "/code-review/brujulalatam/dashboard/reports/r1" }
 
   test("a finished report: findings by severity, escaped text and the Stellar record", async () => {
-    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified" } }, "GET /repos": { body: REPOS } })
+    useApi({ "GET /me": ME, [REPORT_PATH]: { data: { report: report(), anchor: "verified" } }, "GET /repos": { data: REPOS } })
     const { container } = render(<CodeReviewReport {...props} />)
 
     expect((await screen.findAllByText(es["cr.severity.major"], { exact: false })).length).toBeGreaterThan(0)
@@ -204,7 +204,7 @@ describe("report", () => {
   test("a report being written stays live and shows its findings when done", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     let current = report({ status: "running", result: null, progress: { step: "part", part: 2, parts: 5 } })
-    const api = useApi({ "GET /me": ME, [REPORT_PATH]: () => ({ body: { report: current, anchor: null } }), "GET /repos": { body: REPOS } })
+    const api = useApi({ "GET /me": ME, [REPORT_PATH]: () => ({ data: { report: current, anchor: null } }), "GET /repos": { data: REPOS } })
     render(<CodeReviewReport {...props} />)
 
     expect(await screen.findByText(es["cr.progress.part"].replace("{part}", "2").replace("{parts}", "5"))).toBeInTheDocument()
@@ -230,7 +230,7 @@ describe("report", () => {
         progress: { part: 1, parts: 2 },
       }),
     ]
-    const api = useApi({ "GET /me": ME, [REPORT_PATH]: () => ({ body: { report: report(), anchor: "verified", fixes } }), "GET /repos": { body: REPOS } })
+    const api = useApi({ "GET /me": ME, [REPORT_PATH]: () => ({ data: { report: report(), anchor: "verified", fixes } }), "GET /repos": { data: REPOS } })
     const { container } = render(<CodeReviewReport {...props} />)
 
     expect(await screen.findByText(es["cr.fix.fixedPending"])).toBeInTheDocument()
@@ -251,7 +251,7 @@ describe("report", () => {
 
   test("a failed report offers to try again to someone who can write", async () => {
     const failed = report({ status: "failed", result: null, error: "The branch could not be read." })
-    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: failed, anchor: null } }, "GET /repos": { body: REPOS } })
+    useApi({ "GET /me": ME, [REPORT_PATH]: { data: { report: failed, anchor: null } }, "GET /repos": { data: REPOS } })
     const { container } = render(<CodeReviewReport {...props} />)
     expect(await screen.findByText("The branch could not be read.")).toBeInTheDocument()
     expect(container.querySelector('input[name="branch"][value="main"]')).not.toBeNull()
@@ -261,7 +261,7 @@ describe("report", () => {
     const diff = "--- a/.github/workflows/ci.yml\n+++ b/.github/workflows/ci.yml\n@@ -1,2 +1,4 @@\n on: push\n+permissions:\n+  contents: read\n jobs:"
     const note = `GitHub refused the workflow change.\n\nThe change, to apply by hand:\n\n\`\`\`diff\n${diff}\n\`\`\``
     const fixes = [reportFix({ pull: null, outcomes: [{ findingId: "f1", status: "human", note }] })]
-    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } }, "GET /repos": { body: REPOS } })
+    useApi({ "GET /me": ME, [REPORT_PATH]: { data: { report: report(), anchor: "verified", fixes } }, "GET /repos": { data: REPOS } })
     const writeText = vi.fn(async () => undefined)
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
     const { container } = render(<CodeReviewReport {...props} />)
@@ -277,7 +277,7 @@ describe("report", () => {
 
   test("a finding left to a person can be sent again; without write access there are no buttons", async () => {
     const fixes = [reportFix({ pull: null, outcomes: [{ findingId: "f1", status: "human", note: "Pick the retention policy." }] })]
-    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "mismatch", fixes } }, "GET /repos": { body: REPOS } })
+    useApi({ "GET /me": ME, [REPORT_PATH]: { data: { report: report(), anchor: "mismatch", fixes } }, "GET /repos": { data: REPOS } })
     const first = render(<CodeReviewReport {...props} />)
     expect(await screen.findByText("Pick the retention policy.")).toBeInTheDocument()
     expect(screen.getByText(es["cr.anchor.mismatch"])).toBeInTheDocument()
@@ -286,8 +286,8 @@ describe("report", () => {
 
     useApi({
       "GET /me": ME,
-      [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } },
-      "GET /repos": { body: { ...REPOS, repos: REPOS.repos.map((repo) => ({ ...repo, canWrite: false })) } },
+      [REPORT_PATH]: { data: { report: report(), anchor: "verified", fixes } },
+      "GET /repos": { data: { ...REPOS, items: REPOS.items.map((repo) => ({ ...repo, canWrite: false })) } },
     })
     const readOnly = render(<CodeReviewReport {...props} />)
     expect(await screen.findByText("Pick the retention policy.")).toBeInTheDocument()
@@ -302,7 +302,7 @@ describe("report", () => {
     const diff = "--- a/Dockerfile\n+++ b/Dockerfile\n@@ -1 +1 @@\n-FROM node:22 <x>\n+FROM node:22@sha256:abc"
     const change = { diff, edits: [{ path: "Dockerfile", find: "FROM node:22", replace: "FROM node:22@sha256:abc" }] }
     const fixes = [reportFix({ pull: null, outcomes: [{ findingId: "f1", status: "human", note: "A person decides.", options, change }] })]
-    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } }, "GET /repos": { body: REPOS } })
+    useApi({ "GET /me": ME, [REPORT_PATH]: { data: { report: report(), anchor: "verified", fixes } }, "GET /repos": { data: REPOS } })
     const writeText = vi.fn(async () => undefined)
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
     const { container } = render(<CodeReviewReport {...props} />)
@@ -332,8 +332,8 @@ describe("report", () => {
     const fixes = [reportFix({ pull: null, outcomes: [{ findingId: "f1", status: "human", note: "A person decides.", options, change }] })]
     useApi({
       "GET /me": ME,
-      [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } },
-      "GET /repos": { body: { ...REPOS, repos: REPOS.repos.map((repo) => ({ ...repo, canWrite: false })) } },
+      [REPORT_PATH]: { data: { report: report(), anchor: "verified", fixes } },
+      "GET /repos": { data: { ...REPOS, items: REPOS.items.map((repo) => ({ ...repo, canWrite: false })) } },
     })
     const { container } = render(<CodeReviewReport {...props} />)
     await screen.findByText(es["cr.rv.state.decision"])
@@ -348,7 +348,7 @@ describe("report", () => {
     const fixes = [
       reportFix({ id: "x2", status: "running", pull: null, outcomes: [], findingIds: ["f1"], choice: { kind: "option", number: 2, title: "Pin by **tag**", detail: "" } }),
     ]
-    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } }, "GET /repos": { body: REPOS } })
+    useApi({ "GET /me": ME, [REPORT_PATH]: { data: { report: report(), anchor: "verified", fixes } }, "GET /repos": { data: REPOS } })
     const { container } = render(<CodeReviewReport {...props} />)
     fireEvent.click(await screen.findByRole("button", { name: es["cr.rv.tab.running"] + " 1" }))
     fireEvent.click(container.querySelector("#finding-f1 button[aria-expanded]")!)
@@ -361,7 +361,7 @@ describe("report", () => {
       { findingId: "f1", status: "not-a-problem", note: "Expected." },
       { findingId: "f2", status: "human", note: "Pick a policy." },
     ] })]
-    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } }, "GET /repos": { body: REPOS } })
+    useApi({ "GET /me": ME, [REPORT_PATH]: { data: { report: report(), anchor: "verified", fixes } }, "GET /repos": { data: REPOS } })
     const { container } = render(<CodeReviewReport {...props} />)
     const search = await screen.findByRole("searchbox")
     expect(container.querySelector("#finding-f1")).toBeNull()
@@ -384,7 +384,7 @@ describe("report", () => {
   test("returning to an individual fix reveals its PR even with pending findings", async () => {
     window.history.replaceState(null, "", "#finding-f1")
     try {
-      useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes: [reportFix()] } }, "GET /repos": { body: REPOS } })
+      useApi({ "GET /me": ME, [REPORT_PATH]: { data: { report: report(), anchor: "verified", fixes: [reportFix()] } }, "GET /repos": { data: REPOS } })
       const {container} = render(<CodeReviewReport {...props} />)
       expect(await screen.findByText(es["cr.rv.state.proposal"])).toBeVisible()
       expect(container.querySelector("#detail-f1")).toBeVisible()
@@ -397,7 +397,7 @@ describe("report", () => {
   test("the bulk fix return link opens history and keeps the initial recommendations separate", async () => {
     window.history.replaceState(null, "", "#fixes")
     try {
-      useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes: [reportFix()] } }, "GET /repos": { body: REPOS } })
+      useApi({ "GET /me": ME, [REPORT_PATH]: { data: { report: report(), anchor: "verified", fixes: [reportFix()] } }, "GET /repos": { data: REPOS } })
       const {container} = render(<CodeReviewReport {...props} />)
       await screen.findByText(es["cr.rv.original"])
       await waitFor(() => expect(container.querySelector("#fixes")).toHaveAttribute("open"))
@@ -412,7 +412,7 @@ describe("report", () => {
       reportFix({ id: "later", pull: null, outcomes: [{ findingId: "f2", status: "human", note: "Choose a policy" }], findingIds: ["f2"] }),
       reportFix(),
     ]
-    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified", fixes } }, "GET /repos": { body: REPOS } })
+    useApi({ "GET /me": ME, [REPORT_PATH]: { data: { report: report(), anchor: "verified", fixes } }, "GET /repos": { data: REPOS } })
     const { container } = render(<CodeReviewReport {...props} />)
     fireEvent.click(await screen.findByText(es["cr.rv.history"]))
     const log = container.querySelector("#fixes")!
@@ -429,7 +429,7 @@ describe("report", () => {
   })
 
   test("the original review keeps evidence visible while switching sections", async () => {
-    useApi({ "GET /me": ME, [REPORT_PATH]: { body: { report: report(), anchor: "verified" } }, "GET /repos": { body: REPOS } })
+    useApi({ "GET /me": ME, [REPORT_PATH]: { data: { report: report(), anchor: "verified" } }, "GET /repos": { data: REPOS } })
     const { container } = render(<CodeReviewReport {...props} />)
     fireEvent.click(await screen.findByText(es["cr.rv.original"]))
     const panel = container.querySelector("#technical")!
@@ -446,7 +446,7 @@ describe("report", () => {
   })
 
   test("a missing report says so", async () => {
-    useApi({ "GET /me": ME, [REPORT_PATH]: { status: 404, body: { error: "not-found" } }, "GET /repos": { body: REPOS } })
+    useApi({ "GET /me": ME, [REPORT_PATH]: { status: 404, code: "report_not_found" }, "GET /repos": { data: REPOS } })
     render(<CodeReviewReport {...props} />)
     expect(await screen.findByText(es["notFound.title"])).toBeInTheDocument()
   })

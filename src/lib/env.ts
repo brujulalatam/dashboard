@@ -17,10 +17,7 @@ function url(value: string | undefined, fallback: string): string {
   return (value?.trim() || fallback).replace(/\/+$/, "")
 }
 
-/**
- * The orchestrator API (NestJS): the marketplace `/api/*` routes, the
- * profile, the PM and the code review API (`/v1/code-review`).
- */
+/** The API (NestJS). Its resources are under `/api/v2` and all answer in one form (`@/lib/api-answer`). */
 export const MARKETPLACE_URL = url(import.meta.env.PUBLIC_MARKETPLACE_URL, "https://api.agentbrujula.com")
 
 /**

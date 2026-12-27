@@ -24,7 +24,7 @@ export const POST: APIRoute = async (context) => {
 
   try {
     const started = await apiFor(action.token).startProject(names.owner, names.repo, branch, requestLang(context.cookies))
-    const report = `${back}/reports/${encodeURIComponent(started.reportId)}`
+    const report = `${back}/reports/${encodeURIComponent(started.id)}`
     // A review of this repository was already running: the API returned that one.
     return context.redirect(started.status === "running" ? withNotice(report, "project-running") : report, 303)
   } catch (error) {

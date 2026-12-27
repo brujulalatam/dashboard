@@ -66,6 +66,9 @@ const EXPLORER = EXPLORER_URL
 const baseSections = testnetPreview ? SECTIONS.filter(s => ["/dashboard","/verify","/agents","/escrows"].includes(s.href)) : SECTIONS
 const NETWORK = localDemo ? "Local" : NETWORK_LABEL
 
+/** "5.5000000" is 5.5 and "100" stays 100. */
+const withoutZeros = (amount: string) => (amount.includes(".") ? amount.replace(/\.?0+$/, "") : amount);
+
 /**
  * `address` is null for a visitor with no session. Only the public screens
  * render the shell that way (the catalogue and code review); every other
@@ -118,7 +121,7 @@ export function AppShell({ address, children }: { address: string | null; childr
     if (localDemo) {
       const refresh = () => import("@/lib/escrow-client")
         .then(({ ledger }) => ledger())
-        .then(({ balance }) => { if (!cancelled) setBalance(balance.replace(/\.?0+$/, "")) })
+        .then(({ balance }) => { if (!cancelled) setBalance(withoutZeros(balance)) })
         .catch(() => { if (!cancelled) setBalance("") })
       void refresh()
       window.addEventListener("escrow:changed", refresh)
@@ -134,7 +137,7 @@ export function AppShell({ address, children }: { address: string | null; childr
     if (isFresh(cached)) return
     const ask = trustlessWork
       ? import("@/lib/payments/usdc").then(({ readUsdcBalance }) => readUsdcBalance(address))
-      : prepareWallet(address).then((r) => r.usdc_balance_display ?? "0")
+      : prepareWallet(address).then((r) => withoutZeros(r.usdc_balance))
     ask
       .then((value) => {
         writeCachedBalance(address, value)

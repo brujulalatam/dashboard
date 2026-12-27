@@ -161,8 +161,8 @@ export default function Disputes({ signedIn, path }: { signedIn: boolean; path: 
     ? state.error instanceof PaymentError ? state.error : new PaymentError("offline", "")
     : null
   let content
-  if (!signedIn || failure?.code === "signed_out") content = <AccessClosed reason="signed-out" returnTo={path} />
-  else if (failure?.code === "not_approved") content = <EmptyState title={t("disputes.adminsOnly")} />
+  if (!signedIn || failure?.status === 401) content = <AccessClosed reason="signed-out" returnTo={path} />
+  else if (failure?.status === 403) content = <EmptyState title={t("disputes.adminsOnly")} />
   else if (failure) {
     const { key, detail } = errorText(failure)
     content = <ErrorState title={t("payment.load.title")} hint={t(key)} detail={detail} onRetry={reload} />

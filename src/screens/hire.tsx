@@ -1,23 +1,25 @@
 import { useState, useRef, useCallback, useEffect } from "react";
-import Markdown from "react-markdown";
 import { DebateResultView } from "@/components/debate-result";
 import { takePendingPrompt } from "@/lib/request-handoff";
 import { humaniseResultMarkdown } from "@/lib/result-text";
 import {
-  discoverAgents,
-  hireAgent,
-  buildPayment,
-  submitPayment,
+  prepareDeposit,
   prepareWallet,
-  streamExecution,
-  getResult,
-  type Agent,
-  type PaymentInfo,
-  type UnsignedPayment,
-  type ExecutionEvent,
+  quoteHire,
+  runHire,
+  searchAgents,
+  settleHire,
+  submitDeposit,
+  type ApiEvent,
+  type Deposit,
+  type HireSettlement,
+  type Match,
+  type Quote,
 } from "@/lib/marketplace";
+import { ApiError } from "@/lib/api-answer";
 import { connectWallet, signTransaction, assertWalletOnExpectedNetwork } from "@/lib/wallet";
-import { getWalletAuthHeader } from "@/lib/wallet-auth";
+import { errorText } from "@/lib/api-error-text";
+import { eventText } from "@/lib/hire-events";
 import { HORIZON_URL } from "@/lib/stellar-env";
 import { NETWORK_LABEL } from "@/lib/env";
 
@@ -61,43 +63,6 @@ const STEPPER_STEPS: Key[] = [
   "hire.step.watch",
   "hire.step.done",
 ];
-
-/**
- * Translate a raw execution log message (emitted by the FastAPI backend) into
- * something a non-technical user can read. The backend strings are kept
- * intentionally technical for server-side logs; only the chrome rewrites
- * them. New backend phrases get a best-effort prettifier (drop "...", capital
- * letter, strip hashes) so the user never sees raw jargon.
- *
- * Exported so the unit test can pin every translation deterministically.
- */
-export function humaniseEventMessage(message: string, type: string): string {
-  const m = (message || "").trim();
-  if (!m) return "Working…";
-
-  // Exact replacements for known FastAPI strings.
-  if (/^sending to a2a$/i.test(m)) return "Reaching out to the agent…";
-  if (/^a2a task:\s*[a-f0-9]+$/i.test(m)) return "Agent picked it up";
-  if (/^execution complete$/i.test(m)) return "The agent finished";
-  if (/^started$/i.test(m)) return "Started";
-  if (/^settling$/i.test(m)) return "Finishing up";
-  if (/^complete$/i.test(m)) return "Done";
-
-  // Tool-call traces like "search invoked" → "Used: search".
-  const toolMatch = m.match(/^(\w[\w-]*)\s+invoked$/i);
-  if (toolMatch) return `Used: ${toolMatch[1]}`;
-
-  // [tool_call] search(...) → Used: search
-  const bracketTool = m.match(/^\[tool_call\]\s*(\w[\w-]*)/i);
-  if (bracketTool) return `Used: ${bracketTool[1]}`;
-
-  // Fallback: strip any long hex hash so we never leak a raw task ID, and
-  // drop the trailing "..." (we render the dot ourselves).
-  let cleaned = m.replace(/\b[a-f0-9]{16,}\b/gi, "").replace(/\.\.\.$/, "").trim();
-  if (!cleaned) cleaned = type === "complete" ? "Done" : "Working";
-  // Title-case the first character so events read like UI copy.
-  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
-}
 
 function stepperIndex(step: Step): number {
   if (step === "input") return 0;
@@ -169,11 +134,10 @@ export default function HirePage() {
     const t = window.setTimeout(dismissWelcome, 8000);
     return () => window.clearTimeout(t);
   }, [showWelcome, dismissWelcome]);
-  const [agents, setAgents] = useState<Agent[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState<Agent | null>(null);
-  const [paymentInfo, setPaymentInfo] = useState<PaymentInfo | null>(null);
-  const [unsignedTx, setUnsignedTx] = useState<UnsignedPayment | null>(null);
-  const [, setTaskId] = useState<string | null>(null);
+  const [agents, setAgents] = useState<Match[]>([]);
+  const [selectedAgent, setSelectedAgent] = useState<Match | null>(null);
+  const [paymentInfo, setPaymentInfo] = useState<Quote | null>(null);
+  const [unsignedTx, setUnsignedTx] = useState<Deposit | null>(null);
   /**
    * What the wallet is about to be asked to sign.
    *
@@ -182,12 +146,12 @@ export default function HirePage() {
    * been told, in words, what it costs and what it authorises.
    */
   const [pendingSignature, setPendingSignature] = useState<SignDetails | null>(null);
-  const [events, setEvents] = useState<ExecutionEvent[]>([]);
-  const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const [events, setEvents] = useState<ApiEvent[]>([]);
+  const [result, setResult] = useState<HireSettlement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const eventsRef = useRef<HTMLDivElement>(null);
 
-  const addEvent = useCallback((evt: ExecutionEvent) => {
+  const addEvent = useCallback((evt: ApiEvent) => {
     setEvents((prev) => [...prev, evt]);
     setTimeout(() => eventsRef.current?.scrollTo(0, eventsRef.current.scrollHeight), 50);
   }, []);
@@ -203,42 +167,35 @@ export default function HirePage() {
       ? [detectedCap]
       : [...CAPABILITY_LIST];
 
+  const fail = (cause: unknown) => {
+    setError(errorText(cause, t));
+    setStep("error");
+  };
+
   // Discover agents
   const handleDiscover = async () => {
     setStep("discovering");
     setError(null);
-    try {
-      const res = await discoverAgents(task, effectiveCaps, parseFloat(budget));
-      // Filter out debate/coordinator agents — those belong in the Debate tab
-      const filtered = res.agents.filter((a) =>
-        !a.capabilities.some((c) => ["debate", "adr", "architecture"].includes(c.toLowerCase()))
-      );
-      setAgents(filtered);
-      setStep("agents");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setStep("error");
-    }
+    const matches = await searchAgents(effectiveCaps, parseFloat(budget)).catch(fail);
+    if (!matches) return;
+    // The debate agents belong in the Debate tab.
+    const others = matches.filter((a) =>
+      !a.capabilities.some((c) => ["debate", "adr", "architecture"].includes(c.toLowerCase()))
+    );
+    setAgents(others);
+    setStep("agents");
   };
 
   // Select agent → get 402 with price
-  const handleHireSingle = async (agent: Agent) => {
+  const handleHireSingle = async (agent: Match) => {
     setSelectedAgent(agent);
     setStep("hiring");
-    try {
-      const res = await hireAgent(agent.handle, task, parseFloat(budget));
-      if (res.status === 402 && res.paymentInfo) {
-        setPaymentInfo(res.paymentInfo);
-        setStep("payment");
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setStep("error");
-    }
+    const quote = await quoteHire(agent.handle, task).catch(fail);
+    if (!quote) return;
+    setPaymentInfo(quote);
+    setStep("payment");
   };
 
-  // Team hire — same x402 flow as single agent
-  // Step 1: Call hire-team → get 402 with price → show payment step
   // Build → Sign (Freighter) → Submit → Execute (all automatic)
   const handlePayAndExecute = async () => {
     if (!selectedAgent) return;
@@ -294,14 +251,14 @@ export default function HirePage() {
       // Build payment
       setStep("building_tx");
       const amount = paymentInfo?.budget_ceiling || paymentInfo?.price || "0.10";
-      const tx = await buildPayment(selectedAgent.handle, amount, key);
+      const tx = await prepareDeposit(selectedAgent.handle, amount, key);
       setUnsignedTx(tx);
 
       // Say what is about to be signed, and wait for a yes.
       //
       // Freighter shows a transaction, which is accurate and unreadable. The
       // numbers below are the ones actually going into it — `amount` is what
-      // `buildPayment` was called with — so this panel cannot drift from the
+      // `prepareDeposit` was called with — so this panel cannot drift from the
       // transaction it describes.
       setStep("confirming");
       const confirmed = await new Promise<boolean>((resolve) => {
@@ -329,8 +286,7 @@ export default function HirePage() {
 
       // Submit to Stellar
       setStep("submitting");
-      const hire = await submitPayment(signedXdr, selectedAgent.handle, task, parseFloat(budget), tx.task_id);
-      setTaskId(hire.task_id);
+      const hire = await submitDeposit(signedXdr, selectedAgent.handle, task);
 
       // From here the money is on the chain, so the bar starts following it.
       setActiveEscrow({
@@ -345,45 +301,20 @@ export default function HirePage() {
       setStep("executing");
       updateEscrowStage("working");
       setEvents([]);
-      let walletAuth: string | undefined;
-      try {
-        walletAuth = await getWalletAuthHeader();
-      } catch {
-        addEvent({ type: "log", timestamp: new Date().toLocaleTimeString(), message: "Wallet auth skipped" });
-      }
+      await runHire(hire.task_id, addEvent);
 
-      streamExecution(
-        hire.task_id,
-        addEvent,
-        async () => {
-          setStep("settling");
-          try {
-            const res = await getResult(hire.task_id, walletAuth);
-            setResult(res);
-            updateEscrowStage("settled");
-            setStep("done");
-          } catch {
-            updateEscrowStage("settled");
-            setStep("done");
-          }
-        },
-        walletAuth,
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes("cancel") || msg.includes("reject") || msg.includes("User")) {
-        setError(t("hire.cancelled"));
-      } else if (
-        msg.includes("Contract, #10") ||
-        msg.includes("balance is not within the allowed range") ||
-        msg.includes("Build payment failed: 500") && msg.includes("transfer")
-      ) {
-        setError(
-          "Your wallet does not have enough USDC on Stellar testnet. Reload the page so we can mint test USDC for you, then try again."
-        );
-      } else {
-        setError(msg);
+      // Settling is what pays the agent, or gives the money back.
+      setStep("settling");
+      const settled = await settleHire(hire.task_id);
+      setResult(settled);
+      if (settled.settlement_status === "settled" || settled.settlement_status === "refunded") {
+        updateEscrowStage(settled.settlement_status);
       }
+      setStep("done");
+    } catch (err) {
+      const msg = errorText(err, t);
+      const cancelled = !(err instanceof ApiError) && /cancel|reject|User/.test(msg);
+      setError(cancelled ? t("hire.cancelled") : msg);
       setStep("error");
     }
   };
@@ -394,7 +325,6 @@ export default function HirePage() {
     setSelectedAgent(null);
     setPaymentInfo(null);
     setUnsignedTx(null);
-    setTaskId(null);
     setEvents([]);
     setResult(null);
     setError(null);
@@ -857,9 +787,9 @@ export default function HirePage() {
                           {agent.handle}
                         </div>
                         <div style={{ fontSize: 11, color: "var(--dim)", fontFamily: "var(--mono)" }}>
-                          {agent.tier} · REP {agent.rep_score}
-                          {agent.hebbian_confidence != null && (
-                            <> · {(agent.hebbian_confidence * 100).toFixed(0)}% match</>
+                          {agent.tier} · REP {agent.reputation}
+                          {agent.confidence !== null && (
+                            <> · {(agent.confidence * 100).toFixed(0)}% match</>
                           )}
                         </div>
                       </div>
@@ -1098,7 +1028,7 @@ export default function HirePage() {
           {t("hire.approveInWallet")}
           {unsignedTx && (
             <div className="mt-2 text-xs">
-              {unsignedTx.amount_usdc} USDC → {unsignedTx.destination_label || "Escrow"}
+              {unsignedTx.amount_usdc} USDC → Escrow
             </div>
           )}
         </div>
@@ -1107,9 +1037,8 @@ export default function HirePage() {
         <div className="text-sm py-8 text-center" style={{ color: "var(--dim)" }}>{t("hire.submitting")}</div>
       )}
 
-      {/* Execution stream — each backend event is translated for end users.
-          We keep timestamps because users like seeing things move, but the
-          jargon (A2A, hashes, "Execution complete") is rewritten. */}
+      {/* The work as it happens. Each event is translated by its kind: the
+          API's own sentences are for developers. */}
       {(step === "executing" || step === "settling") && (
         <section>
           <div
@@ -1151,7 +1080,6 @@ export default function HirePage() {
             }}
           >
             {events.map((evt, i) => {
-              const friendly = humaniseEventMessage(evt.message, evt.type);
               const color = evt.type === "error" ? "var(--text)"
                 : evt.type === "complete" ? "var(--text)"
                 : evt.type === "tool_call" ? "var(--accent)"
@@ -1176,9 +1104,9 @@ export default function HirePage() {
                     flexShrink: 0,
                     minWidth: 56,
                   }}>
-                    {evt.timestamp}
+                    {new Date(evt.at).toLocaleTimeString()}
                   </span>
-                  <span>{friendly}</span>
+                  <span>{eventText(evt, t)}</span>
                 </div>
               );
             })}
@@ -1199,7 +1127,7 @@ export default function HirePage() {
                   in plain language: faster + cheaper because the agent
                   recognised the question from a past run. */}
               {(() => {
-                const raw = (result as any).output;
+                const raw = result.output;
                 let priorUsed = 0;
                 let findingsCount = 0;
                 if (typeof raw === "string") {
@@ -1246,59 +1174,28 @@ export default function HirePage() {
               {/* Output — auto-detects debate vs regular. We pre-process the
                   markdown to strip the "Hebbian Knowledge Graph" label the
                   LLM occasionally produces. */}
-              {(result as any).output && (
-                <DebateResultView output={humaniseResultMarkdown(String((result as any).output))} />
-              )}
+              {result.output && <DebateResultView output={humaniseResultMarkdown(result.output)} />}
 
-              {/* Team results — per subtask */}
-              {(result as any).results && typeof (result as any).results === "object" && (
-                <div className="space-y-3">
-                  {Object.entries((result as any).results as Record<string, string>).map(([subtaskId, output]) => {
-                    const st = ((result as any).sub_tasks || []).find((s: any) => s.id === subtaskId);
-                    return (
-                      <div key={subtaskId} className="border  p-6 overflow-hidden" style={{ background: "var(--surface)", borderColor: "var(--border)" }}>
-                        <div className="text-xs mb-3 font-mono" style={{ color: "var(--dim)" }}>
-                          [{st?.agent_handle || subtaskId}] {st?.action?.slice(0, 80)}
-                        </div>
-                        <div className="prose prose-sm max-w-none prose-headings:font-semibold prose-h2:text-base prose-h2:mt-6 prose-h2:mb-2 prose-h3:text-sm prose-h3:mt-4 prose-h3:mb-1 prose-p:text-sm prose-p:leading-relaxed prose-ul:my-2 prose-ol:my-2 break-words" style={{ color: "var(--text)" }}>
-                          <Markdown>{String(output)}</Markdown>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {(result as any).settlement && (
+              {result.settlement && (
                 <div className="border  p-4" style={{ background: "var(--surface)", borderColor: "var(--border)" }}>
                   <div className="text-xs mb-2" style={{ color: "var(--dim)" }}>{t("hire.settlement")}</div>
                   <div className="text-sm space-y-1">
                     <div className="flex justify-between">
                       <span style={{ color: "var(--muted)" }}>{t("hire.actualCost")}</span>
                       <span className="font-mono">
-                        {(result as any).settlement.actual_cost_usdc || (result as any).settlement.total_cost_usdc} USDC
+                        {result.settlement.cost_usdc} USDC
                       </span>
                     </div>
-                    {(result as any).settlement.settle_tx && (
-                      <div className="text-xs font-mono" style={{ color: "var(--dim)" }}>
-                        {/* settle_tx can be a string, an object with .hash, or missing.
-                            Coerce defensively so a stringly-typed backend response
-                            does not crash the result panel. */}
-                        TX: {String(
-                          (result as any).settlement.settle_tx?.hash ||
-                          (result as any).settlement.settle_tx
-                        ).slice(0, 16)}…
-                      </div>
-                    )}
+                    <div className="text-xs font-mono" style={{ color: "var(--dim)" }}>
+                      TX: {result.settlement.tx.slice(0, 16)}…
+                    </div>
                   </div>
                 </div>
               )}
 
               <div className="text-xs" style={{ color: "var(--dim)" }}>
-                Status: {String((result as any).settlement_status || "pending")}
-                {(result as any).compliant != null && (
-                  <span className="ml-2">Compliance: {(result as any).compliant ? "PASS" : "FAIL"}</span>
-                )}
+                Status: {result.settlement_status}
+                <span className="ml-2">Compliance: {result.evidence.verdict === "passed" ? "PASS" : "FAIL"}</span>
               </div>
             </>
           )}

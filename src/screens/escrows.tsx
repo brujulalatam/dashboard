@@ -1,40 +1,9 @@
 import { useEffect, useState } from "react";
 import { useI18n, type Key } from "@/lib/i18n";
 import { EmptyState, ErrorState, Loading, resolveState } from "@/components/ui/states";
-import { MARKETPLACE_URL } from "@/lib/env";
-
-const MARKETPLACE_API = MARKETPLACE_URL;
-
-type EscrowRow = {
-  task_id: string;
-  agent_handle: string;
-  escrow_tx: string;
-  status: string;
-  settled: boolean;
-  refunded: boolean;
-  deadline_unix: number;
-  created_at: number;
-  refund_tx_hash: string;
-  tx_url: string;
-};
-
-type EscrowList = {
-  escrows: EscrowRow[];
-  count: number;
-  escrow_contract: string;
-  contract_url: string;
-  network: string;
-};
-
-/** What the contract says, fetched per row after the list renders. */
-type ChainState = {
-  status: "found" | "not_found" | string;
-  escrow_status?: string;
-  amount?: string;
-  client?: string;
-  agent?: string;
-  deadline?: number;
-};
+import { EXPLORER_URL, NETWORK_LABEL } from "@/lib/env";
+import { errorText } from "@/lib/api-error-text";
+import { listHires, readHireEscrow, type HireEscrow, type PublicHire } from "@/lib/marketplace";
 
 /**
  * What our own database believes happened. Not authoritative.
@@ -43,9 +12,9 @@ type ChainState = {
  * when it does not — a status like `awaiting_manual_reconciliation` has no
  * translation and showing it raw is better than inventing one.
  */
-function localBelief(row: EscrowRow): { key?: Key; raw?: string } {
-  if (row.settled) return { key: "escrows.state.settled" };
-  if (row.refunded) return { key: "escrows.state.refunded" };
+function localBelief(row: PublicHire): { key?: Key; raw?: string } {
+  if (row.settlement_status === "settled") return { key: "escrows.state.settled" };
+  if (row.settlement_status === "refunded") return { key: "escrows.state.refunded" };
   if (!row.status) return { key: "escrows.state.pending" };
   return { raw: row.status };
 }
@@ -74,7 +43,7 @@ type Outcome = {
   local: { key?: Key; raw?: string };
 };
 
-function outcome(row: EscrowRow, chain: ChainState | undefined): Outcome {
+function outcome(row: PublicHire, chain: HireEscrow | undefined): Outcome {
   const onChain = chain?.escrow_status;
   const local = localBelief(row);
 
@@ -125,52 +94,47 @@ function isTxHash(value: string): boolean {
 
 export default function EscrowsPage() {
   const { t } = useI18n();
-  const [data, setData] = useState<EscrowList | null>(null);
+  const [data, setData] = useState<{ items: PublicHire[]; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [chain, setChain] = useState<Record<string, ChainState>>({});
+  const [chain, setChain] = useState<Record<string, HireEscrow>>({});
 
   useEffect(() => {
-    let cancelled = false;
+    const stop = new AbortController();
+    const { signal } = stop;
 
-    fetch(`${MARKETPLACE_API}/api/escrows?limit=25`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((list: EscrowList) => {
-        if (cancelled) return;
-        setData(list);
+    void (async () => {
+      const list = await listHires(25, signal).catch((cause: unknown) => {
+        if (!signal.aborted) setError(errorText(cause, t));
+      });
+      if (!list || signal.aborted) return;
+      setData(list);
 
-        // Read each entry from the contract, one at a time. The list is already
-        // on screen by now; these fill in as they land. Sequential on purpose —
-        // a burst of simulate calls is slower overall than a queue, and the
-        // first call in a cold process pays for the connection.
-        (async () => {
-          for (const row of list.escrows) {
-            if (cancelled) return;
-            try {
-              const res = await fetch(
-                `${MARKETPLACE_API}/api/escrow/${encodeURIComponent(row.task_id)}`,
-              );
-              if (!res.ok) continue;
-              const state: ChainState = await res.json();
-              if (!cancelled) setChain((prev) => ({ ...prev, [row.task_id]: state }));
-            } catch {
-              // A row that cannot be read keeps its server-side status. The
-              // page says which rows are chain-confirmed, so a gap is visible
-              // rather than papered over.
-            }
-          }
-        })();
-      })
-      .catch((e) => !cancelled && setError(e.message));
+      // Read each entry from the contract, one at a time. The list is already
+      // on screen by now; these fill in as they land. Sequential on purpose —
+      // a burst of simulate calls is slower overall than a queue, and the
+      // first call in a cold process pays for the connection.
+      for (const row of list.items) {
+        // A row that cannot be read keeps its server-side status. The page
+        // says which rows are chain-confirmed, so a gap is visible rather
+        // than papered over.
+        const entry = await readHireEscrow(row.task_id, signal).catch(() => null);
+        if (signal.aborted) return;
+        if (entry) setChain((prev) => ({ ...prev, [row.task_id]: entry }));
+      }
+    })();
 
-    return () => {
-      cancelled = true;
-    };
+    return () => stop.abort();
+  // The language only words the error.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Every row is in the same contract: the first one read says which.
+  const contract = Object.values(chain).find((entry) => entry.contract_url);
 
   const state = resolveState({
     loading: !data && !error,
     error,
-    empty: !!data && data.escrows.length === 0,
+    empty: !!data && data.items.length === 0,
   });
 
   return (
@@ -189,9 +153,9 @@ export default function EscrowsPage() {
           <strong style={{ fontWeight: 600 }}>{t("escrows.whoTitle")}</strong>{" "}
           {t("escrows.whoBody")}
         </div>
-        {data?.contract_url && (
+        {contract?.contract_url && (
           <a
-            href={data.contract_url}
+            href={contract.contract_url}
             target="_blank"
             rel="noopener noreferrer"
             className="mono-id"
@@ -203,7 +167,7 @@ export default function EscrowsPage() {
               color: "var(--accent)",
             }}
           >
-            {data.escrow_contract} ↗
+            {contract.contract_id} ↗
           </a>
         )}
       </section>
@@ -222,11 +186,11 @@ export default function EscrowsPage() {
       )}
 
       <div style={{ display: "grid", gap: 10 }}>
-        {state === "ready" && data?.escrows.map((row) => {
+        {state === "ready" && data?.items.map((row) => {
           const rowChain = chain[row.task_id];
           const result = outcome(row, rowChain);
           const tone = TONE[result.tone];
-          const confirmed = rowChain?.status === "found";
+          const confirmed = rowChain?.on_chain;
           const label = result.key ? t(result.key) : result.raw ?? "—";
 
           return (
@@ -242,7 +206,7 @@ export default function EscrowsPage() {
                 }}
               >
                 <div style={{ fontFamily: "var(--mono)", fontSize: 13, color: "var(--text)" }}>
-                  {row.agent_handle || "—"}
+                  {row.agent || "—"}
                 </div>
                 <span
                   style={{
@@ -279,15 +243,15 @@ export default function EscrowsPage() {
                 <span>
                   {t("escrows.task")} <span style={{ color: "var(--muted)" }}>{shortId(row.task_id)}</span>
                 </span>
-                {rowChain?.amount && (
+                {rowChain?.amount_usdc && (
                   <span>
-                    {t("escrows.amount")} <span style={{ color: "var(--text)" }}>{rowChain.amount} USDC</span>
+                    {t("escrows.amount")} <span style={{ color: "var(--text)" }}>{rowChain.amount_usdc} USDC</span>
                   </span>
                 )}
                 <span>
                   {confirmed ? (
                     <span style={{ color: "var(--text)" }}>✓ {t("escrows.confirmed")}</span>
-                  ) : rowChain?.status === "not_found" ? (
+                  ) : rowChain?.on_chain === false ? (
                     // Soroban evicts persistent entries once their TTL runs out,
                     // so an old escrow stops being readable even though its
                     // transaction is permanent. Say that, rather than implying
@@ -329,9 +293,9 @@ export default function EscrowsPage() {
               )}
 
               <div style={{ display: "flex", gap: 14, marginTop: 10, flexWrap: "wrap" }}>
-                {row.tx_url && (
+                {isTxHash(row.escrow_tx) && (
                   <a
-                    href={row.tx_url}
+                    href={row.escrow_tx_url}
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--accent)" }}
@@ -339,9 +303,9 @@ export default function EscrowsPage() {
                     {t("escrows.escrowTx")} ↗
                   </a>
                 )}
-                {isTxHash(row.refund_tx_hash) && (
+                {row.refund_tx && isTxHash(row.refund_tx) && (
                   <a
-                    href={`https://stellar.expert/explorer/${data.network === "public" ? "public" : "testnet"}/tx/${row.refund_tx_hash}`}
+                    href={`${EXPLORER_URL}/tx/${row.refund_tx}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--text)" }}
@@ -355,7 +319,7 @@ export default function EscrowsPage() {
         })}
       </div>
 
-      {state === "ready" && data && data.count > 0 && (
+      {state === "ready" && data && data.total > 0 && (
         <p
           style={{
             fontFamily: "var(--mono)",
@@ -365,9 +329,9 @@ export default function EscrowsPage() {
             lineHeight: 1.6,
           }}
         >
-          {t(data.count === 1 ? "escrows.count" : "escrows.countPlural", {
-            n: data.count,
-            network: data.network,
+          {t(data.total === 1 ? "escrows.count" : "escrows.countPlural", {
+            n: data.total,
+            network: NETWORK_LABEL,
           })}
         </p>
       )}

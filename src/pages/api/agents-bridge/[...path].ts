@@ -19,7 +19,7 @@ export const GET: APIRoute = async ({ request, url, params }) => {
   if (!target) return new Response(null, { status: 404 })
   const headers = new Headers()
   if (post) headers.set("Content-Type", "application/json")
-  if (path.endsWith("/zip") || path.endsWith("/execute") || path.endsWith("/build-create")) {
+  if (path.endsWith("/package") || path.endsWith("/execute") || path.endsWith("/escrows")) {
     const auth = request.headers.get("authorization")
     if (!auth?.startsWith("Bearer ")) return new Response(null, { status: 401 })
     headers.set("Authorization", auth)

@@ -22,7 +22,7 @@ vi.mock("@/screens/payments/payment-panel", async (original) => ({
 
 import HirePayment, { hireable } from "@/screens/payments/hire"
 
-function agent(id: string, active = true, price = "5000000"): Listing {
+function agent(id: string, active = true, price = "0.5"): Listing {
   return {
     id,
     name: id,
@@ -30,7 +30,7 @@ function agent(id: string, active = true, price = "5000000"): Listing {
     available: active,
     record: {
       handle: id, owner: "", payout: "", delivery_key: "", arbiters: [], capabilities: [], active,
-      max_price: price, reputation: { completed: 3, refunded: 0, disputed: 0 },
+      max_price_usdc: price, reputation: { completed: 3, refunded: 0, disputed: 0 },
     },
   }
 }
@@ -40,7 +40,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   nav.search = ""
   window.history.replaceState(null, "", "/hire")
-  catalogue.value = { skills: [agent("competitive-intel"), agent("trend-watch", true, "2000000"), agent("writer")], loading: false, retry: vi.fn() }
+  catalogue.value = { skills: [agent("competitive-intel"), agent("trend-watch", true, "0.2"), agent("writer")], loading: false, retry: vi.fn() }
   api.readConfig.mockResolvedValue(PAYMENT_CONFIG)
   funds.readFunds.mockResolvedValue({ active: true, trustline: true, usdc: 20_000_000n })
 })
@@ -91,7 +91,7 @@ it("does not hire without enough USDC, and helps to get some on testnet", async 
 })
 
 it("keeps the form when the API refuses, and says why", async () => {
-  api.createPayment.mockRejectedValue(new PaymentError("not_approved", "", 403))
+  api.createPayment.mockRejectedValue(new PaymentError("wallet_not_approved", "", 403))
   render(<HirePayment />)
   await userEvent.type(await screen.findByLabelText(es["payment.hire.what"]), "Anything")
   await userEvent.click(await submit())

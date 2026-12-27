@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { es } from "@/lib/i18n/es"
 import { translate } from "@/lib/i18n/translate"
+import { ok, page, refusal } from "@/test/answers"
 import { payment, PAYMENT_CONFIG, paymentAt } from "@/test/payment-fixtures"
 
 const nav = vi.hoisted(() => ({ search: "" }))
@@ -16,7 +17,7 @@ vi.mock("react-markdown", () => ({ default: ({ children }: { children: string })
 import Disputes, { clientShare } from "@/screens/payments/disputes"
 import Payments from "@/screens/payments/list"
 
-const API = "http://localhost:5050/api/payments"
+const API = "http://localhost:5050/api/v2/payments"
 let answers: Record<string, () => Response>
 const requests = vi.fn()
 
@@ -25,14 +26,14 @@ beforeEach(() => {
   requests.mockClear()
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     requests(url, init)
-    return answers[`${init.method ?? "GET"} ${url}`]?.() ?? Response.json({ detail: { code: "not_found", message: "" } }, { status: 404 })
+    return answers[`${init.method ?? "GET"} ${url}`]?.() ?? refusal(404, "payment_not_found")
   })
 })
 afterEach(() => vi.unstubAllGlobals())
 
 describe("the client's payments", () => {
   it("lists each one with its state and links to it", async () => {
-    answers = { [`GET ${API}?limit=100`]: () => Response.json({ payments: [paymentAt("delivered"), payment({ id: "pay-2" })] }) }
+    answers = { [`GET ${API}?limit=100`]: () => ok(page([paymentAt("delivered"), payment({ id: "pay-2" })])) }
     render(<Payments />)
     const [first] = await screen.findAllByRole("link", { name: /competitive-intel/ })
     expect(first).toHaveAttribute("href", `/escrows?payment=${payment().id}`)
@@ -44,8 +45,8 @@ describe("the client's payments", () => {
     const paid = paymentAt("released", { outcome: "paid" })
     nav.search = `?payment=${paid.id}`
     answers = {
-      [`GET ${API}/${paid.id}`]: () => Response.json(paid),
-      [`GET ${API}/config`]: () => Response.json(PAYMENT_CONFIG),
+      [`GET ${API}/${paid.id}`]: () => ok(paid),
+      [`GET ${API}/config`]: () => ok(PAYMENT_CONFIG),
     }
     render(<Payments />)
     expect(await screen.findByRole("heading", { name: es["payment.released.title"] })).toBeInTheDocument()
@@ -53,7 +54,7 @@ describe("the client's payments", () => {
 
   it("says when a payment is not this wallet's", async () => {
     nav.search = "?payment=pay-somebody"
-    answers = { [`GET ${API}/config`]: () => Response.json(PAYMENT_CONFIG) }
+    answers = { [`GET ${API}/config`]: () => ok(PAYMENT_CONFIG) }
     render(<Payments />)
     expect(await screen.findByText(es["payment.error.not_found"])).toBeInTheDocument()
   })
@@ -67,8 +68,8 @@ describe("disputes", () => {
 
   it("splits the money as the admin decides", async () => {
     answers = {
-      "GET /api/payments/disputes": () => Response.json({ payments: [disputed] }),
-      [`POST /api/payments/${disputed.id}/decision`]: () => Response.json(paymentAt("resolved", { outcome: "split", client_amount_usdc: "0.2" })),
+      "GET /api/disputes": () => ok(page([disputed])),
+      [`POST /api/disputes/${disputed.id}/decision`]: () => ok(paymentAt("resolved", { outcome: "split", client_amount_usdc: "0.2" })),
     }
     render(<Disputes signedIn path="/disputes" />)
     expect(await screen.findByText(/Only one competitor/)).toBeInTheDocument()
@@ -86,14 +87,14 @@ describe("disputes", () => {
 
   it("leaves a refund the server is making alone", async () => {
     const automatic = paymentAt("disputed", { dispute: { kind: "deadline", reason: "", note: "", opened_at: 1 } })
-    answers = { "GET /api/payments/disputes": () => Response.json({ payments: [automatic] }) }
+    answers = { "GET /api/disputes": () => ok(page([automatic])) }
     render(<Disputes signedIn path="/disputes" />)
     expect(await screen.findByText(es["disputes.automatic"])).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: es["disputes.send"] })).not.toBeInTheDocument()
   })
 
   it("is closed to people who are not admins, and asks visitors to sign in", async () => {
-    answers = { "GET /api/payments/disputes": () => Response.json({ detail: "forbidden" }, { status: 403 }) }
+    answers = { "GET /api/disputes": () => refusal(403, "admin_required") }
     const { unmount } = render(<Disputes signedIn path="/disputes" />)
     expect(await screen.findByText(es["disputes.adminsOnly"])).toBeInTheDocument()
     unmount()

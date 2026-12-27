@@ -6,6 +6,7 @@ import { readContract, requireKnownCode, requireRegisteredAgent } from "@/lib/pa
 import { PASSPHRASE, REGISTRY, USDC_ISSUER } from "@/lib/payments/network"
 import { getTestUsdc, readFunds } from "@/lib/payments/usdc"
 import type { WorkEvent } from "@/lib/payments/types"
+import { events as streamOf, refusal } from "@/test/answers"
 import { CLIENT, CONTRACT, escrowScVal, payment, paymentAt, signedWith, WASM_HASH } from "@/test/payment-fixtures"
 
 const wallet = vi.hoisted(() => ({ signTransaction: vi.fn() }))
@@ -201,15 +202,21 @@ describe("the agent's run", () => {
   })
 
   it("is null when the stream is cut before the end, because the server goes on", async () => {
-    network.mockResolvedValue(stream('data: {"type":"log","message":"a"}\n\n'))
+    network.mockResolvedValue(streamOf({ type: "log", message: "a" }))
     expect(await run()).toBeNull()
   })
 
-  it("keeps the API's code when it refuses, whatever the shape", async () => {
-    network.mockResolvedValueOnce(Response.json({ detail: { code: "wrong_state", message: "x" } }, { status: 409 }))
+  it("is null when the work failed: the payment says what became of it", async () => {
+    network.mockResolvedValue(streamOf({ type: "error", message: "The agent failed", code: "agent_failed" }))
+    expect(await run()).toBeNull()
+    expect(events).toEqual([])
+  })
+
+  it("keeps the API's code when it refuses, and has one for what did not come from it", async () => {
+    network.mockResolvedValueOnce(refusal(409, "wrong_state"))
     await expect(run()).rejects.toMatchObject({ code: "wrong_state", status: 409 })
-    network.mockResolvedValueOnce(Response.json({ detail: "slow down" }, { status: 429 }))
-    await expect(run()).rejects.toMatchObject({ code: "rate_limited" })
+    network.mockResolvedValueOnce(new Response("slow down", { status: 429 }))
+    await expect(run()).rejects.toMatchObject({ code: "too_many_requests" })
     network.mockRejectedValueOnce(new TypeError("Failed to fetch"))
     const failure = await run().catch((error) => error)
     expect(failure).toBeInstanceOf(PaymentError)

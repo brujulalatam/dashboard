@@ -6,7 +6,7 @@
  * only known notices are shown.
  */
 
-import { CodeReviewApiError } from "@/lib/code-review-api"
+import { ApiError } from "@/lib/api-answer"
 import {
   csrfToken,
   isSameOrigin,
@@ -92,16 +92,15 @@ describe("notices", () => {
   })
 
   test("API failures map to notices", () => {
-    expect(noticeForError(401, "unauthorized")).toBe("session-ended")
-    expect(noticeForError(403, "no-write")).toBe("no-write")
-    expect(noticeForError(403, "installation-not-approved")).toBe("installation-not-approved")
-    expect(noticeForError(404, "not-found")).toBe("not-found")
-    expect(noticeForError(429, "rate-limited")).toBe("rate-limited")
-    expect(noticeForError(400, "invalid-branch")).toBe("invalid-branch")
-    expect(noticeForError(400, "unknown-branch")).toBe("invalid-branch")
-    expect(noticeForError(502, "github-unavailable")).toBe("github-unavailable")
-    expect(noticeForError(503, "not-configured")).toBe("not-configured")
-    expect(noticeForError(500, "server-error")).toBe("server-error")
+    expect(noticeForError(401, "github_session_required")).toBe("session-ended")
+    expect(noticeForError(403, "repository_read_only")).toBe("no-write")
+    expect(noticeForError(403, "installation_not_approved")).toBe("installation-not-approved")
+    expect(noticeForError(404, "repository_not_found")).toBe("not-found")
+    expect(noticeForError(429, "too_many_requests")).toBe("rate-limited")
+    expect(noticeForError(404, "branch_not_found")).toBe("invalid-branch")
+    expect(noticeForError(502, "github_unavailable")).toBe("github-unavailable")
+    expect(noticeForError(503, "not_configured")).toBe("not-configured")
+    expect(noticeForError(500, "internal_error")).toBe("server-error")
     expect(noticeForError(0, "unreachable")).toBe("server-error")
   })
 
@@ -118,7 +117,7 @@ describe("actionFailureTarget", () => {
 
   test("a dead session drops the cookie and goes to sign in", () => {
     const { jar, set } = cookies()
-    expect(actionFailureTarget(new CodeReviewApiError(401, "unauthorized"), "/code-review/o/r", jar)).toBe(
+    expect(actionFailureTarget(new ApiError(401, "github_session_required"), "/code-review/o/r", jar)).toBe(
       "/code-review?notice=session-ended",
     )
     expect(set).toHaveBeenCalledWith(CODE_REVIEW_COOKIE, "", expect.objectContaining({ maxAge: 0 }))
@@ -126,10 +125,10 @@ describe("actionFailureTarget", () => {
 
   test("other refusals go back with their notice", () => {
     const { jar } = cookies()
-    expect(actionFailureTarget(new CodeReviewApiError(403, "no-write"), "/code-review/o/r", jar)).toBe(
+    expect(actionFailureTarget(new ApiError(403, "repository_read_only"), "/code-review/o/r", jar)).toBe(
       "/code-review/o/r?notice=no-write",
     )
-    expect(actionFailureTarget(new CodeReviewApiError(404, "not-found"), "/code-review/o/r", jar)).toBe(
+    expect(actionFailureTarget(new ApiError(404, "repository_not_found"), "/code-review/o/r", jar)).toBe(
       "/code-review?notice=not-found",
     )
     expect(actionFailureTarget(new Error("boom"), "/code-review/o/r", jar)).toBe("/code-review/o/r?notice=server-error")
@@ -150,7 +149,7 @@ describe("route and form helpers", () => {
 
   test("the API sign-in carries the return path and the nonce", () => {
     expect(apiSignInUrl("https://api.example.test/", "/code-review/o/r", "abc")).toBe(
-      "https://api.example.test/v1/code-review/auth/github?returnTo=%2Fcode-review%2Fo%2Fr&nonce=abc",
+      "https://api.example.test/api/v2/github-sessions/start?returnTo=%2Fcode-review%2Fo%2Fr&nonce=abc",
     )
   })
 

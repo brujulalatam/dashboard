@@ -5,7 +5,7 @@
  * also cached by the browser as its Bearer for the API) and a refresh token
  * (until the session's maximum age, 7 days by default, only ever in
  * `REFRESH_COOKIE`). When the access token is missing or close to its end,
- * the refresh token buys a new pair from the API (`POST /api/auth/refresh`).
+ * the refresh token buys a new pair from the API (`POST /api/v2/sessions/refresh`).
  *
  * The middleware does this on every page load, so moving between screens, or
  * coming back after a break, never asks for the wallet again; the session
@@ -18,7 +18,9 @@
  */
 
 import type { AstroCookies } from "astro"
-import { apiInternalUrl, isProduction } from "@/lib/server-env"
+import { callInit, readAnswer } from "@/lib/api-answer"
+import { internalApi } from "@/lib/api-forward"
+import { isProduction } from "@/lib/server-env"
 import {
   REFRESH_COOKIE,
   SESSION_COOKIE,
@@ -110,18 +112,11 @@ export async function renewSession(cookies: AstroCookies): Promise<Renewal> {
     return current ?? { status: "signed-out" }
   }
 
-  let response: Response
-  try {
-    response = await fetch(`${apiInternalUrl()}/api/auth/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh_token: refreshToken }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(API_TIMEOUT_MS),
-    })
-  } catch {
-    return current ?? { status: "unavailable" }
-  }
+  const response = await fetch(
+    internalApi("/sessions/refresh"),
+    callInit({ method: "POST", body: { refresh_token: refreshToken }, signal: AbortSignal.timeout(API_TIMEOUT_MS) }),
+  ).catch(() => null)
+  if (!response) return current ?? { status: "unavailable" }
   if (!response.ok) await response.body?.cancel().catch(() => undefined)
   if (response.status === 409) return current ?? { status: "busy" }
   if (response.status === 401 || response.status === 403) {
@@ -131,7 +126,7 @@ export async function renewSession(cookies: AstroCookies): Promise<Renewal> {
   }
   if (!response.ok) return current ?? { status: "unavailable" }
 
-  const body = (await response.json().catch(() => null)) as { token?: unknown; refresh_token?: unknown } | null
+  const body = await readAnswer<{ token?: unknown; refresh_token?: unknown }>(response).catch(() => null)
   const next = typeof body?.token === "string" ? body.token : ""
   const nextRefresh = typeof body?.refresh_token === "string" ? body.refresh_token : ""
   const stored = next && nextRefresh ? storeSession(cookies, next, nextRefresh) : null
@@ -148,21 +143,16 @@ export async function revokeSession(cookies: AstroCookies): Promise<void> {
   const refreshToken = cookies.get(REFRESH_COOKIE)?.value
   const token = cookies.get(SESSION_COOKIE)?.value
   if (!refreshToken && !token) return
-  try {
-    const response = await fetch(`${apiInternalUrl()}/api/auth/logout`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(!refreshToken && token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(refreshToken ? { refresh_token: refreshToken } : {}),
-      cache: "no-store",
+  const response = await fetch(
+    internalApi("/sessions/current"),
+    callInit({
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${refreshToken || token}` },
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
-    })
-    await response.body?.cancel().catch(() => undefined)
-  } catch {
+    }),
     // Signing out here still clears the cookies; the refresh token then dies with its age.
-  }
+  ).catch(() => null)
+  await response?.body?.cancel().catch(() => undefined)
 }
 
 /**

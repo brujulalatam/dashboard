@@ -2,7 +2,7 @@
  * The session token, verified on the server.
  *
  * The marketplace issues a JWT when someone signs a wallet challenge
- * (`POST /api/auth/session` on the API): HS256, claims `sub` (the Stellar
+ * (`POST /api/v2/sessions` on the API): HS256, claims `sub` (the Stellar
  * address), `iat`, `exp` and `jti`. This verifies that token on the
  * dashboard's server, so a page can know *who* is calling before rendering.
  *

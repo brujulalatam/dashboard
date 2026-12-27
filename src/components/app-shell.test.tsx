@@ -23,7 +23,7 @@ vi.mock("@/lib/account", () => ({
 }));
 
 vi.mock("@/lib/marketplace", () => ({
-  prepareWallet: vi.fn().mockResolvedValue({ usdc_balance_display: "5" }),
+  prepareWallet: vi.fn().mockResolvedValue({ usdc_balance: "5.0000000" }),
 }));
 
 const funds = vi.hoisted(() => ({ readUsdcBalance: vi.fn() }));
@@ -33,6 +33,7 @@ vi.mock("@/components/escrow-bar", () => ({
   EscrowBar: () => null,
 }));
 
+import { ok } from "@/test/answers";
 import { usePathname } from "@/lib/navigation";
 import { AppShell } from "@/components/app-shell";
 import { getProfile } from "@/lib/account";
@@ -99,7 +100,7 @@ describe("AppShell", () => {
 
   describe("the access list", () => {
     const answer = (access: object) =>
-      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ user: USER, csrf: "x", access })));
+      vi.stubGlobal("fetch", vi.fn(async () => ok({ user: USER, csrf: "x", access })));
     const link = () => document.querySelector('.side-nav a[href="/code-review/access"]');
 
     beforeEach(() => {

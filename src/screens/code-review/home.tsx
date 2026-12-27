@@ -10,7 +10,8 @@ import { OrbitIcon } from "@/components/orbit-icon"
 import { DirectorySearch, NoMatches } from "@/screens/code-review/directory"
 import { WaitlistPanel } from "@/components/access-closed"
 import { CrNotice, GitHubAccount, LoadError, SignInPanel, SkeletonAccount, SkeletonRows } from "@/components/code-review/ui"
-import { CodeReviewLoadError, codeReviewData, loadNotice } from "@/lib/code-review-client"
+import { ApiError } from "@/lib/api-answer"
+import { codeReviewData, isNotApproved, loadNotice } from "@/lib/code-review-client"
 import { githubLink } from "@/lib/code-review-format"
 import { repoPath, type Notice } from "@/lib/code-review-paths"
 import { useI18n } from "@/lib/i18n"
@@ -30,7 +31,7 @@ export function CodeReviewHome({ signedIn, notice, path }: CodeReviewHomeProps) 
       const [me, data] = await Promise.all([
         codeReviewData.me(signal),
         codeReviewData.repos(signal).catch((error: unknown) => {
-          if (error instanceof CodeReviewLoadError && error.notApproved) return null
+          if (error instanceof ApiError && isNotApproved(error)) return null
           throw error
         }),
       ])
@@ -38,7 +39,7 @@ export function CodeReviewHome({ signedIn, notice, path }: CodeReviewHomeProps) 
     },
     signedIn,
   )
-  const ended = state.status === "error" && state.error instanceof CodeReviewLoadError && state.error.unauthorized
+  const ended = state.status === "error" && state.error instanceof ApiError && state.error.unauthorized
   const showSignIn = !signedIn || ended
   const shownNotice = ended ? "session-ended" : state.status === "error" ? (loadNotice(state.error) ?? notice) : notice
   const ready = signedIn && state.status === "ready" ? state.data : null
@@ -50,7 +51,7 @@ export function CodeReviewHome({ signedIn, notice, path }: CodeReviewHomeProps) 
 
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState<"all" | "write" | "read">("all")
-  const matches = (repos?.repos ?? []).filter((repo) =>
+  const matches = (repos?.items ?? []).filter((repo) =>
     [repo.owner + "/" + repo.name, repo.description].some((field) => field?.toLowerCase().includes(query.trim().toLowerCase())),
   )
   const writable = matches.filter((repo) => repo.canWrite).length
@@ -81,7 +82,7 @@ export function CodeReviewHome({ signedIn, notice, path }: CodeReviewHomeProps) 
       {waiting && <WaitlistPanel blocked={blocked} onCheck={reload} />}
 
       {repos &&
-        (repos.repos.length === 0 ? (
+        (repos.items.length === 0 ? (
           <div className="state">
             <p className="state-title">{t("cr.noRepositories")}</p>
             {installUrl && (

@@ -13,6 +13,13 @@ const secret = randomBytes(48).toString("hex")
 const pending = new Map()
 const sessions = new Map()
 const profiles = new Map()
+const CODES = {
+  401: "wallet_session_required",
+  403: "wallet_signature_invalid",
+  404: "route_not_found",
+  409: "contract_refused",
+  413: "body_too_large",
+}
 const seconds = () => Math.floor(Date.now() / 1000)
 const iso = (t) => new Date(t * 1000).toISOString().replace(".000Z", "Z")
 const encode = (data) => Buffer.from(JSON.stringify(data)).toString("base64url")
@@ -53,11 +60,12 @@ function issue(sub) {
 // Public demo identifiers only. No accounts are funded or registered.
 const address = (n) => StrKey.encodeEd25519PublicKey(Buffer.alloc(32, n))
 const registry = StrKey.encodeContract(Buffer.alloc(32, 80))
+const usdc = (units) => (Number(units) / 1e7).toFixed(7).replace(/\.?0+$/, "")
 const agents = rows.map(
   ([handle, , , , capabilities, max_price, completed, refunded, disputed, active], i) => ({
     handle,
     capabilities,
-    max_price,
+    max_price_usdc: usdc(max_price),
     active,
     owner: address(1 + i),
     payout: address(21 + i),
@@ -71,15 +79,18 @@ const { evidenceLedger } = await import(new URL("local-evidence.mjs", import.met
 const ledger = evidenceLedger(agents, registry)
 const escrow = simulator(agents, ledger)
 const server = createServer(async (req, res) => {
-  const send = (status, data = {}) => {
+  const json = (status, body) => {
     res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" })
-    res.end(JSON.stringify(data))
+    res.end(JSON.stringify(body))
   }
+  /** The form of every answer of the API. */
+  const send = (status, data = null, code = status < 400 ? "ok" : (CODES[status] ?? "invalid_input")) =>
+    json(status, { status, message: status < 400 ? "OK" : "Local identity and catalogue demo only", code, data })
   if (req.headers.host !== new URL(api).host || (req.headers.origin && req.headers.origin !== origin))
     return send(403)
   res.setHeader("Access-Control-Allow-Origin", origin)
   res.setHeader("Access-Control-Allow-Headers", "authorization,content-type")
-  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
   if (req.method === "OPTIONS") return send(204)
   for (const entries of [pending, sessions])
     for (const [k, v] of entries) if (v.expires <= seconds()) entries.delete(k)
@@ -92,16 +103,15 @@ const server = createServer(async (req, res) => {
       if (raw.length > 131072) return send(413)
     }
     const body = JSON.parse(raw || "{}")
-    if (route === "POST /rpc") return send(200, ledger.rpc(body))
-    if (route === "GET /sample-evidence") return send(200, ledger.sample)
-    if (route === "GET /api/auth/sep53-challenge") {
-      const key = url.searchParams.get("public_key")
-      if (!key || !StrKey.isValidEd25519PublicKey(key) || url.searchParams.get("audience") !== origin)
-        return send(400)
-      return send(200, challenge(key))
+    if (route === "POST /rpc") return json(200, ledger.rpc(body))
+    if (route === "GET /sample-evidence") return json(200, ledger.sample)
+    if (route === "POST /api/v2/sessions/challenges") {
+      if (!body.wallet || !StrKey.isValidEd25519PublicKey(body.wallet) || body.audience !== origin) return send(400)
+      return send(200, challenge(body.wallet))
     }
-    if (route === "POST /api/auth/session") {
-      const { publicKey, message, signature } = body
+    if (route === "DELETE /api/v2/sessions/current") return send(200)
+    if (route === "POST /api/v2/sessions") {
+      const { wallet: publicKey, message, signature } = body
       const item = pending.get(message)
       if (!item || item.key !== publicKey || item.expires <= seconds()) return send(401)
       const bytes = Buffer.from(signature, /^[a-f0-9]{128}$/i.test(signature) ? "hex" : "base64")
@@ -110,7 +120,7 @@ const server = createServer(async (req, res) => {
         .digest()
       if (bytes.length !== 64 || !Keypair.fromPublicKey(publicKey).verify(digest, bytes)) return send(403)
       pending.delete(message)
-      return send(200, issue(publicKey))
+      return send(201, issue(publicKey))
     }
     if (route === "GET /.well-known/agent-card.json") {
       const skills = rows.map(([id, name, es, en, tags]) => ({
@@ -119,37 +129,31 @@ const server = createServer(async (req, res) => {
         description: url.searchParams.get("lang") === "en" ? en : es,
         tags,
       }))
-      return send(200, { name: "Brújula", skills })
+      return json(200, { name: "Brújula", skills })
     }
-    if (route === "GET /api/v2/config") return send(200, { network: "testnet", registry_contract: registry })
+    if (route === "GET /api/v2/escrows/config") return send(200, { network: "testnet", registry_contract: registry })
     if (route === "GET /api/v2/agents") {
-      const start = Number(url.searchParams.get("start") || 0)
-      const limit = Math.min(50, Number(url.searchParams.get("limit") || 50))
-      return send(200, {
-        count: agents.length,
-        start,
-        agents: agents.slice(start, start + limit),
-        registry_contract: registry,
-      })
+      const offset = Number(url.searchParams.get("offset") || 0)
+      const limit = Math.min(50, Number(url.searchParams.get("limit") || 20))
+      return send(200, { items: agents.slice(offset, offset + limit), total: agents.length, limit, offset })
     }
     if (route.startsWith("GET /api/v2/agents/")) {
       const record = agents.find((a) => a.handle === url.pathname.split("/").pop())
-      if (!record) return send(404)
-      const { reputation, ...agent } = record
-      return send(200, { agent, reputation, events: [] })
+      return record ? send(200, { ...record, events: [] }) : send(404, null, "agent_not_found")
     }
-    if (url.pathname.startsWith("/api/v2/escrows") || url.pathname === "/api/v2/tx") {
+    if (url.pathname.startsWith("/api/v2/escrows") || url.pathname === "/api/v2/transactions") {
       const session = sessions.get(req.headers.authorization?.replace(/^Bearer /, ""))
       if (!session || session.expires <= seconds()) return send(401)
       return escrow(session.key, req.method, url.pathname, body, send, res)
     }
-    if (route === "GET /api/profile" || route === "POST /api/profile") {
+    if (route === "GET /api/v2/profiles/me" || route === "PUT /api/v2/profiles/me") {
       const session = sessions.get(req.headers.authorization?.replace(/^Bearer /, ""))
       if (!session || session.expires <= seconds()) return send(401)
       const key = session.key
-      if (req.method === "POST") profiles.set(key, { display_name: body.display_name, email: body.email })
+      if (req.method === "PUT") profiles.set(key, { display_name: body.display_name, email: body.email })
       return send(200, {
-        wallet_address: key,
+        wallet: key,
+        created_at: null,
         role: "client",
         registered: profiles.has(key),
         display_name: "",
@@ -157,7 +161,7 @@ const server = createServer(async (req, res) => {
         ...profiles.get(key),
       })
     }
-    return send(404, { detail: "Local identity and catalogue demo only" })
+    return send(404)
   } catch {
     return send(400)
   }

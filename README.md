@@ -15,8 +15,8 @@ It is one of four repositories:
 | `brujulalatam/bot` | The code review worker (GitHub App), no web; it talks to the backend only |
 
 The dashboard holds no data of its own. Marketplace screens call the orchestrator API and mcp-meta from the
-browser, exactly as before (Contract A in the backend's `docs/ARCHITECTURE.md`). The code review screens are
-rendered on this server and call the code review API from here only (Contract B).
+browser, exactly as before (`/api/v2`, described in the backend's `docs/API_V2.md`). The code review screens are
+rendered on this server and call the code review API from here only.
 
 ## Published agents on Stellar Testnet
 
@@ -26,7 +26,7 @@ Run `npm run agents:check` after installing the isolated SDK described below. It
 
 - The dashboard uses a local, origin-restricted relay for specific routes at api.agentbrujula.com and mcp.agentbrujula.com. The challenge must authorize `http://127.0.0.1:3012` in AUTH_AUDIENCES. A wallet connection alone cannot replace a signed SEP-53 session.
 - Only published skills with matching active Registry V2 records, payouts, price caps, arbiters and delivery keys are selectable. The backend operator must have a matching AGENT_DELIVERY_SECRETS entry and a working pod for each handle. The public endpoints cannot verify that the operator controls a key. Keep those secrets off the dashboard.
-- The API saves task text at build-create, before the wallet confirms funding. Use sample text. Confirm the Testnet escrow in Freighter and open protected payments to execute the job. Client signatures go directly to Stellar. The backend runs the named skill and signs the evidence submission.
+- The API saves task text when it prepares the escrow, before the wallet confirms funding. Use sample text. Confirm the Testnet escrow in Freighter and open protected payments to execute the job. Client signatures go directly to Stellar. The backend runs the named skill and signs the evidence submission.
 - Delivery recovery uses the authenticated ZIP endpoint and the public evidence document. The dashboard checks the on-chain commitment, package, files and brief before showing output.md. Review the result before approving or disputing it. Order metadata and text stay in browser storage. Remote packages remain in memory and can be retrieved again after navigation. The verifier uses a temporary tab-storage handoff or manually selected files.
 - The integration tests use simulated HTTP and wallet responses with a three-file sample produced by the backend evidence formatter at commit 7e557fc. A successful run does not prove that the deployed service accepts a live job.
 
@@ -137,7 +137,7 @@ runtime. Defaults are production's (see `src/lib/env.ts`); `.env.example` lists 
 | `PUBLIC_PAYMENT_PROVIDER` | build | Who holds the money of a job: `trustless-work` (default) or `brujula`, the previous escrow |
 | `PUBLIC_TRUSTLESS_WORK_WASM_HASHES` | build | Code Trustless Work's contracts may run, as SHA-256 hashes separated by commas. Empty accepts any on testnet and none on mainnet |
 | `PUBLIC_COSMOS_APP_ID`, `PUBLIC_COSMOS_API`, `PUBLIC_COSMOS_ENV` | build | Social sign-in through Cosmos Pay (optional) |
-| `API_INTERNAL_URL` | runtime | Where the server calls the orchestrator (profile, PM, code review). Default `PUBLIC_MARKETPLACE_URL` |
+| `API_INTERNAL_URL` | runtime | Where the server calls the API (profile, plans, disputes, code review). Default `PUBLIC_MARKETPLACE_URL` |
 | `SESSION_TOKEN_SECRET` | runtime | The API's session secret (≥ 32 chars); verifies the wallet session cookie |
 | `CODE_REVIEW_SESSION_SECRET` | runtime | Key for code review CSRF tokens (≥ 32 chars); derived from `SESSION_TOKEN_SECRET` when unset |
 | `HOST`, `PORT` | runtime | Server address, `0.0.0.0` / `3002` in the image |
@@ -153,10 +153,10 @@ Renamed from the Next app: `NEXT_PUBLIC_API_URL` (mcp-meta) is `PUBLIC_MCP_META_
   (`src/lib/app-session.ts`). `/agents` and `/code-review` are public.
 - **Waitlist.** Every screen that runs agents (`/pm`, `/hire`, `/debate`, `/deploy`, `/knowledge`) asks for the GitHub
   sign-in of code review and an approved account (`src/lib/access-gate.ts`). `/pm` needs nothing else. The rest
-  also need a wallet, to pay: the server links it to the person (`POST /api/access/wallet`), and the API refuses
+  also need a wallet, to pay: the server links it to the person (`PUT /api/v2/wallets/:address`), and the API refuses
   wallets of anyone who is not approved.
 - **Payments.** Trustless Work holds the money of every job, in one contract per payment. The API
-  (`/api/payments`, Contract A3 in the backend's `docs/ARCHITECTURE.md`) builds each transaction, and the client signs
+  (`/api/v2/payments`) builds each transaction, and the client signs
   all four: create, deposit, approve and release. Before opening the wallet, `src/lib/payments/envelope.ts` checks
   that the transaction does exactly the agreed step and nothing else, and before the deposit the agent's accounts (from the registry) and the code of the contract are read from Stellar;
 keep those checks strict.
@@ -171,13 +171,14 @@ keep those checks strict.
   screens, opening a new tab or coming back after a break never asks for the wallet while the session lives
   (7 days by default). The page asks `POST /api/session/refresh` for its Bearer before asking the wallet
   (`src/lib/wallet-auth.ts`). Sign-out revokes the session at the API.
-- **Same-origin proxies.** `/api/profile` (wallet session) and `/api/pm` (GitHub session) forward to the API with
-  the cookie's token as `Authorization: Bearer`, because the browser cannot read its own httpOnly cookie.
+- **Same-origin proxies.** `/api/profile` (wallet session), `/api/plans`, `/api/disputes` and `/api/code-review/*` (GitHub
+  session) forward to the API with the cookie's token as `Authorization: Bearer`, because the browser cannot read its
+  own httpOnly cookie. They answer in the API's form: `{ status, message, code, data }`.
 - **Code review access.** Anyone can sign in with GitHub, but they wait until an admin approves them on
   `/code-review/access` (admins are the backend's `CODE_REVIEW_ADMIN_IDS`; the API enforces all of it).
 - **Code review.** "Sign in with GitHub" goes to `/code-review/auth/start`, which puts a random nonce in the
   httpOnly `brujula_cr_nonce` cookie (path `/code-review/auth`, 10 minutes) and sends the browser to the API
-  (`/v1/code-review/auth/github?returnTo=…&nonce=…`). GitHub comes back through the API to
+  (`/api/v2/github-sessions/start?returnTo=…&nonce=…`). GitHub comes back through the API to
   `/code-review/auth/complete?ticket=…`; this server trades the ticket together with the browser's nonce for a
   session token (so a sign-in cannot be finished in someone else's browser), clears the nonce and keeps the token
   in the httpOnly `brujula_code_review` cookie. Pages and form posts call the API from the server with that token

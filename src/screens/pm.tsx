@@ -2,7 +2,7 @@
  * Brief → plan → revision.
  *
  * One screen, one vertical path, no payment. The agent runs through
- * `/api/pm`, a same-origin route that forwards to the API with the GitHub
+ * `/api/plans`, a same-origin route that forwards to the API with the GitHub
  * session from the httpOnly cookie; the API holds mcp-meta's key and the per-person
  * limit, so the browser never sees either and there is no CORS in the way.
  *
@@ -33,7 +33,9 @@
  */
 
 import { useEffect, useRef, useState } from "react"
-import type { Plan, PlanResponse, SkippedFile } from "@/lib/plan"
+import { callApi } from "@/lib/api-answer"
+import { errorText } from "@/lib/api-error-text"
+import type { Plan, PlanResult, SkippedFile } from "@/lib/plan"
 import { useI18n, type Key } from "@/lib/i18n"
 import {
   advance,
@@ -112,46 +114,29 @@ export default function PmPage() {
     if (failure?.where === "revision") revisionBox.current?.focus()
   }, [failure])
 
-  async function call(op: "plan" | "revise", params: Record<string, unknown>) {
+  async function call(where: Failure["where"], body: Record<string, unknown>) {
+    const first = where === "brief"
     setBusy(true)
     setFailure(null)
-    setStep(op === "plan" ? t("pm.stepPlan") : t("pm.stepRevise"))
+    setStep(first ? t("pm.stepPlan") : t("pm.stepRevise"))
     advance("working", t("activity.workingTitle"), t("activity.workingDetail"))
-    try {
-      const res = await fetch("/api/pm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ op, params }),
-      })
-      const payload = await res.json()
+    const result = await callApi<PlanResult>(first ? "/api/plans" : "/api/plans/revisions", { method: "POST", body }).catch(
+      (error: unknown) => setFailure({ where, message: errorText(error, t) }),
+    )
+    setBusy(false)
+    setStep("")
+    if (!result) return
 
-      // Two different failures arrive differently and both are worth showing
-      // as they are: the route's own (bad status) and the pod's (200 with
-      // `error` inside `result`, which is how mcp-meta reports tool failures).
-      if (!res.ok) throw new Error(payload?.error || `HTTP ${res.status}`)
-      const result: PlanResponse = payload?.result ?? payload
-      if (result?.error) throw new Error(result.error)
-      if (!result?.plan) throw new Error(t("pm.noPlan"))
-
-      advance("delivered", t("activity.deliveredTitle"), t("activity.deliveredDetail"))
-      setPlans((prev) => {
-        const next = [...prev, result.plan as Plan]
-        // Jump to what just arrived rather than leaving the reader on the
-        // version they asked to replace.
-        setShown(next.length - 1)
-        return next
-      })
-      setSkipped(result.skipped_files ?? [])
-      setFeedback("")
-    } catch (e) {
-      setFailure({
-        where: op === "plan" ? "brief" : "revision",
-        message: e instanceof Error ? e.message : String(e),
-      })
-    } finally {
-      setBusy(false)
-      setStep("")
-    }
+    advance("delivered", t("activity.deliveredTitle"), t("activity.deliveredDetail"))
+    setPlans((prev) => {
+      const next = [...prev, result.plan]
+      // Jump to what just arrived rather than leaving the reader on the
+      // version they asked to replace.
+      setShown(next.length - 1)
+      return next
+    })
+    setSkipped(result.skipped_files)
+    setFeedback("")
   }
 
   function submitBrief() {
@@ -163,7 +148,7 @@ export default function PmPage() {
       return
     }
     setSubmittedBrief(text)
-    void call("plan", { brief: text, context_files: files })
+    void call("brief", { brief: text, context_files: files })
   }
 
   function submitRevision() {
@@ -175,7 +160,7 @@ export default function PmPage() {
     // Revise the version being read, not blindly the last one: with the
     // picker, those can differ.
     const base = plans[Math.min(shown, plans.length - 1)]
-    void call("revise", { plan: base, feedback: text, context_files: files })
+    void call("revision", { plan: base, feedback: text, context_files: files })
   }
 
   async function pickFiles(event: React.ChangeEvent<HTMLInputElement>) {

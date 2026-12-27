@@ -82,9 +82,4 @@ export type Plan = {
 /** A file the user offered that did not make it into the prompt, and why. */
 export type SkippedFile = { name: string; reason: string }
 
-export type PlanResponse = {
-  plan?: Plan
-  skipped_files?: SkippedFile[]
-  /** The pod's own message. Tool failures arrive as HTTP 200 with this set. */
-  error?: string
-}
+export type PlanResult = { plan: Plan; skipped_files: SkippedFile[] }

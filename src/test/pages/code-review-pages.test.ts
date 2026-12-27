@@ -49,7 +49,7 @@ describe("/code-review", () => {
     expect(html).toContain(es["cr.title"])
     expect(html).toContain(es["cr.signIn"])
     expect(html).toContain('href="/code-review/auth/start?returnTo=%2Fcode-review"')
-    expect(html).not.toContain("/v1/code-review/auth/github")
+    expect(html).not.toContain("/github-sessions/start")
     expect(html).toContain('name="robots" content="noindex')
     expect(html).not.toMatch(/claude|anthropic|sonnet|opus|haiku/i)
     expect(api.calls).toHaveLength(0)

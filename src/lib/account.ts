@@ -13,14 +13,16 @@
  * rather than something inferred from an empty name.
  */
 
+import { callApi } from "@/lib/api-answer"
+
 export type Profile = {
-  wallet_address: string
+  wallet: string
   display_name: string
   email: string
   role: string
   /** False when the wallet authenticated but never completed the form. */
   registered: boolean
-  created_at?: number
+  created_at: number | null
 }
 
 /**
@@ -30,14 +32,8 @@ export type Profile = {
  * server actually honours, so asking it is asking the thing that decides.
  */
 export async function getSessionAddress(): Promise<string | null> {
-  try {
-    const res = await fetch("/api/session", { cache: "no-store" })
-    if (!res.ok) return null
-    const body = await res.json()
-    return typeof body?.address === "string" ? body.address : null
-  } catch {
-    return null
-  }
+  const session = await callApi<{ address: string | null }>("/api/session").catch(() => null)
+  return session?.address ?? null
 }
 
 /**
@@ -48,35 +44,11 @@ export async function getSessionAddress(): Promise<string | null> {
  * JWT from `sessionStorage` — gone the moment the tab closes — and would ask
  * someone with a perfectly good session to sign again to read their own name.
  */
-export async function getProfile(): Promise<Profile> {
-  const res = await fetch("/api/profile", { cache: "no-store" })
-  if (!res.ok) {
-    throw new Error(await describeFailure(res))
-  }
-  return res.json()
-}
+export const getProfile = () => callApi<Profile>("/api/profile")
 
-/**
- * Create or update the profile. The address comes from the token, not here.
- *
- * POST rather than PUT: the marketplace's CORS allows GET, POST and OPTIONS
- * only, so a PUT is rejected at the preflight and surfaces as "Failed to
- * fetch" — an error that looks like the network and is really a verb.
- */
-export async function saveProfile(input: {
-  display_name: string
-  email: string
-}): Promise<Profile> {
-  const res = await fetch("/api/profile", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  })
-  if (!res.ok) {
-    throw new Error(await describeFailure(res))
-  }
-  return res.json()
-}
+/** Create or update the profile. The address comes from the token, not here. */
+export const saveProfile = (input: { display_name: string; email: string }) =>
+  callApi<Profile>("/api/profile", { method: "PUT", body: input })
 
 /**
  * Sign out of everything.
@@ -121,18 +93,6 @@ export async function signOut(): Promise<void> {
   } catch {
     // Private mode. Nothing stored means nothing stale.
   }
-}
-
-/** The server's own words when it has them, rather than a generic failure. */
-async function describeFailure(res: Response): Promise<string> {
-  try {
-    const body = await res.json()
-    const detail = body?.detail ?? body?.error
-    if (typeof detail === "string" && detail) return detail
-  } catch {
-    // Not JSON; fall through to the status.
-  }
-  return `HTTP ${res.status}`
 }
 
 /**

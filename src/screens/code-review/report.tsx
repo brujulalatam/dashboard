@@ -24,7 +24,8 @@ import {
   SkeletonAccount,
   SkeletonRows,
 } from "@/components/code-review/ui"
-import { CodeReviewLoadError, codeReviewData, loadNotice } from "@/lib/code-review-client"
+import { ApiError } from "@/lib/api-answer"
+import { codeReviewData, isNotApproved, isNotFound, loadNotice } from "@/lib/code-review-client"
 import { categoryKey, findingUrl, formatDate, githubLink, stepKey } from "@/lib/code-review-format"
 import {
   coveredFindings,
@@ -187,17 +188,17 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
       // "Try again" and the fix buttons need write access; without the list the report still shows.
       codeReviewData.repos(signal).catch(() => null),
     ])
-    const canWrite = !!repos?.repos.some(
+    const canWrite = !!repos?.items.some(
       (item) => item.owner.toLowerCase() === owner.toLowerCase() && item.name.toLowerCase() === repo.toLowerCase() && item.canWrite,
     )
     return { ...me, data, canWrite }
   }, signedIn)
   const [refreshing, setRefreshing] = useState(false)
 
-  const failure = state.status === "error" && state.error instanceof CodeReviewLoadError ? state.error : null
+  const failure = state.status === "error" && state.error instanceof ApiError ? state.error : null
   const ended = !!failure?.unauthorized
   const forbidden = failure?.status === 403
-  const notApproved = !!failure?.notApproved
+  const notApproved = !!failure && isNotApproved(failure)
   const missing = failure?.status === 404
 
   const router = useRouter()
@@ -218,7 +219,7 @@ export function CodeReviewReport({ owner, repo, id, signedIn, notice, path }: Co
       setState((previous) => (previous.status === "ready" ? { status: "ready", data: { ...previous.data, data } } : previous))
     } catch (error) {
       // A dead session, or a report this person can no longer open: stop and show it.
-      if (error instanceof CodeReviewLoadError && (error.unauthorized || error.notFound || error.status === 403))
+      if (error instanceof ApiError && (error.unauthorized || isNotFound(error)))
         setState({ status: "error", error })
       // Anything else: keep what is on screen and try again on the next read.
     }

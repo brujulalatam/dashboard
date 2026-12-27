@@ -1,7 +1,7 @@
 /** Approve or block one person (form post from the access page, admins only: the API checks it). */
 
 import type { APIRoute } from "astro"
-import { CodeReviewApiError } from "@/lib/code-review-api"
+import { ApiError } from "@/lib/api-answer"
 import { actionFailureTarget, apiFor, verifyAction, withNotice } from "@/lib/code-review-session"
 
 const BACK = "/code-review/access"
@@ -23,8 +23,7 @@ export const POST: APIRoute = async (context) => {
     await apiFor(action.token).decideAccess(Number(id), status)
     return context.redirect(withNotice(BACK, status === "approved" ? "access-approved" : "access-blocked"), 303)
   } catch (error) {
-    if (error instanceof CodeReviewApiError && error.code === "forbidden") return context.redirect(withNotice(BACK, "forbidden"), 303)
-    if (error instanceof CodeReviewApiError && error.status === 404) return context.redirect(withNotice(BACK, "server-error"), 303)
+    if (error instanceof ApiError && error.status === 404) return context.redirect(withNotice(BACK, "server-error"), 303)
     return context.redirect(actionFailureTarget(error, BACK, context.cookies), 303)
   }
 }

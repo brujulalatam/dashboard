@@ -10,28 +10,29 @@
  */
 
 import type { APIRoute } from "astro"
+import { answered, crossSite, refused } from "@/lib/api-forward"
 import { isSameOrigin } from "@/lib/code-review-session"
 import { renewSession } from "@/lib/session-renewal"
 
 export const POST: APIRoute = async ({ request, url, cookies }) => {
-  if (!isSameOrigin(request, url)) return Response.json({ error: "forbidden" }, { status: 403 })
+  if (!isSameOrigin(request, url)) return crossSite()
   const renewal = await renewSession(cookies)
   switch (renewal.status) {
     case "fresh":
     case "renewed":
-      return Response.json(
+      return answered(
         {
           address: renewal.session.address,
           token: renewal.token,
           expires_in: Math.max(0, Math.floor(renewal.session.expiresAt - Date.now() / 1000)),
         },
-        { headers: { "Cache-Control": "no-store" } },
+        "The session",
       )
     case "busy":
-      return Response.json({ address: null, reason: "busy" }, { status: 409 })
+      return refused(409, "refresh_token_in_use", "Another request just renewed this session")
     case "unavailable":
-      return Response.json({ address: null, reason: "unavailable" }, { status: 503 })
+      return refused(503, "unreachable", "The API did not answer")
     case "signed-out":
-      return Response.json({ address: null, reason: "no_session" }, { status: 401 })
+      return refused(401, "wallet_session_required", "Sign in with your wallet")
   }
 }

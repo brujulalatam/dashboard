@@ -9,7 +9,7 @@
  *
  * So the same token is handed here once, and stored as an httpOnly cookie:
  *
- *   - `/api/pm` and `/api/profile` can read it on the server and forward it.
+ *   - `/api/profile` can read it on the server and forward it.
  *   - The protected pages can check for a session before rendering.
  *   - Page scripts cannot read it, so an XSS cannot carry it off — which is
  *     the one thing `sessionStorage` cannot offer.
@@ -23,16 +23,13 @@
  */
 
 import type { APIRoute } from "astro"
+import { answered, bodyOf, notJson, refused } from "@/lib/api-forward"
 import { clearSession, renewSession, revokeSession, storeSession } from "@/lib/session-renewal"
 
 /** Store a verified token and its refresh token. The browser calls this once per sign-in. */
 export const POST: APIRoute = async ({ request, cookies }) => {
-  let body: { token?: unknown; refresh_token?: unknown }
-  try {
-    body = (await request.json()) as { token?: unknown; refresh_token?: unknown }
-  } catch {
-    return Response.json({ error: "el cuerpo no es JSON" }, { status: 400 })
-  }
+  const body = (await bodyOf(request)) as { token?: unknown; refresh_token?: unknown } | null | undefined
+  if (body === undefined) return notJson()
 
   const token = typeof body?.token === "string" ? body.token : ""
   const refreshToken = typeof body?.refresh_token === "string" && body.refresh_token ? body.refresh_token : undefined
@@ -42,22 +39,23 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     // The reason is named rather than flattened: "no_secret" is a
     // misconfigured server and "bad_signature" is a forged token, and
     // answering both with "unauthorized" hides an outage as an attack.
-    const status = result.reason === "no_secret" ? 500 : 401
-    return Response.json({ error: result.reason }, { status })
+    return result.reason === "no_secret"
+      ? refused(503, "not_configured", "This server has no session secret", { reason: result.reason })
+      : refused(401, "wallet_session_invalid", "The wallet session is not valid", { reason: result.reason })
   }
-  return Response.json({ address: result.session.address })
+  return answered({ address: result.session.address }, "Signed in")
 }
 
 /** Who is signed in, if anyone, renewing the session when it needs it. */
 export const GET: APIRoute = async ({ cookies }) => {
   const renewal = await renewSession(cookies)
-  if (renewal.status === "fresh" || renewal.status === "renewed") return Response.json({ address: renewal.session.address })
-  return Response.json({ address: null, reason: renewal.status === "signed-out" ? "no_session" : renewal.status })
+  const address = "session" in renewal ? renewal.session.address : null
+  return answered({ address }, address ? "Signed in" : "Nobody is signed in")
 }
 
 /** Sign out: the API revokes the session, so its refresh token renews nothing. */
 export const DELETE: APIRoute = async ({ cookies }) => {
   await revokeSession(cookies)
   clearSession(cookies, true)
-  return Response.json({ ok: true })
+  return answered(null, "Signed out")
 }

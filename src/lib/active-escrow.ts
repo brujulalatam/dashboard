@@ -6,7 +6,7 @@
  * carry it across screens: one record in `sessionStorage` plus an event so
  * anything rendering the bar re-reads it.
  *
- * `sessionStorage`, not a server call: /api/escrows returns every escrow on
+ * `sessionStorage`, not a server call: the API lists every escrow on
  * the deployment and carries no wallet, so there is no way to ask "which of
  * these is mine". Until the endpoint says whose a row is, the honest source
  * is what this tab did. It is cleared when the work resolves, and on tab

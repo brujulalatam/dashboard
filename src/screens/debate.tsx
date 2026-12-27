@@ -3,16 +3,19 @@ import Markdown from "react-markdown";
 import { InputBar } from "@/components/input-bar";
 import { ErrorState } from "@/components/ui/states";
 import {
-  hireAgent,
-  buildPayment,
-  submitPayment,
+  prepareDeposit,
   prepareWallet,
-  streamExecution,
-  getResult,
-  type PaymentInfo,
+  quoteHire,
+  runHire,
+  settleHire,
+  submitDeposit,
+  type HireSettlement,
+  type Quote,
 } from "@/lib/marketplace";
+import { ApiError } from "@/lib/api-answer";
+import { errorText } from "@/lib/api-error-text";
+import { eventText } from "@/lib/hire-events";
 import { connectWallet, signTransaction } from "@/lib/wallet";
-import { getWalletAuthHeader } from "@/lib/wallet-auth";
 import { HORIZON_URL } from "@/lib/stellar-env";
 import { useI18n } from "@/lib/i18n";
 
@@ -27,6 +30,15 @@ function stripCodeFences(text: string): string {
     cleaned = cleaned.slice(0, -3);
   }
   return cleaned.trim();
+}
+
+/** The debate, when the agent wrote it as JSON: its transcript, decision and cost. Otherwise the text is the document. */
+function debateOf(output: string) {
+  try {
+    return JSON.parse(output);
+  } catch {
+    return { adr: output };
+  }
 }
 
 const AGENT_COLORS: Record<string, { border: string; bg: string }> = {
@@ -52,9 +64,10 @@ export default function DebatePage() {
   const [loading, setLoading] = useState(false);
   const [currentStep, setCurrentStep] = useState("");
   const [result, setResult] = useState<any | null>(null);
+  const [settled, setSettled] = useState<HireSettlement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"debate" | "adr">("debate");
-  const [paymentInfo, setPaymentInfo] = useState<PaymentInfo | null>(null);
+  const [paymentInfo, setPaymentInfo] = useState<Quote | null>(null);
   const [walletKey, setWalletKey] = useState<string | null>(null);
 
   // Hire adr-debate agent — gets 402 with pricing
@@ -67,22 +80,10 @@ export default function DebatePage() {
     setCurrentStep("Requesting pricing...");
     setActiveTab("debate");
 
-    try {
-      const res = await hireAgent("adr-debate", q, 100);
-      if (res.status === 402 && res.paymentInfo) {
-        setPaymentInfo(res.paymentInfo);
-        setCurrentStep("");
-        setLoading(false);
-        return;
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("debate.failed"));
-    } finally {
-      if (!paymentInfo) {
-        setLoading(false);
-        setCurrentStep("");
-      }
-    }
+    const quote = await quoteHire("adr-debate", q).catch((err: unknown) => setError(errorText(err, t)));
+    if (quote) setPaymentInfo(quote);
+    setLoading(false);
+    setCurrentStep("");
   };
 
   // Pay and execute — same flow as single agent hire
@@ -115,66 +116,31 @@ export default function DebatePage() {
         await new Promise((r) => setTimeout(r, 3000));
       }
 
-      // Build payment via FastAPI (not Horizon directly)
+      // The API builds the deposit
       setCurrentStep("Building payment...");
       const amount = paymentInfo.budget_ceiling || paymentInfo.estimated_cost || paymentInfo.price || "0.25";
-      const tx = await buildPayment("adr-debate", amount, key);
+      const tx = await prepareDeposit("adr-debate", amount, key);
 
       // Sign with Freighter
       setCurrentStep("Sign in your wallet...");
       const signedXdr = await signTransaction(tx.unsigned_xdr);
 
-      // Submit via FastAPI (handles Soroban RPC + confirmation polling)
+      // The API submits it and waits for the network to confirm
       setCurrentStep("Submitting payment...");
-      const hire = await submitPayment(signedXdr, "adr-debate", question, 100, tx.task_id);
+      const hire = await submitDeposit(signedXdr, "adr-debate", question);
 
-      // Execute via SSE stream
       setCurrentStep("Running debate...");
-      let walletAuth: string | undefined;
-      try { walletAuth = await getWalletAuthHeader(); } catch { /* skip */ }
+      await runHire(hire.task_id, (evt) => setCurrentStep(eventText(evt, t)));
 
-      await new Promise<void>((resolve, reject) => {
-        streamExecution(
-          hire.task_id,
-          (evt) => {
-            if (evt.type === "log" || evt.type === "tool_call") {
-              setCurrentStep(evt.message || "Processing...");
-            }
-          },
-          async () => {
-            try {
-              setCurrentStep("Settling...");
-              const res = await getResult(hire.task_id, walletAuth);
-              const output = res.output as string || "";
-              // Parse debate output (JSON with adr, transcript, decision, cost)
-              let debateData: any = {};
-              try {
-                debateData = JSON.parse(output);
-              } catch {
-                debateData = { adr: output };
-              }
-              // Merge settlement info from the result response
-              debateData._settlement = res.settlement;
-              debateData._settlement_status = res.settlement_status;
-              debateData._escrow_tx = res.escrow_tx;
-              debateData._compliant = res.compliant;
-              setResult(debateData);
-              setPaymentInfo(null);
-              resolve();
-            } catch (err) {
-              reject(err);
-            }
-          },
-          walletAuth,
-        );
-      });
+      setCurrentStep("Settling...");
+      const settlement = await settleHire(hire.task_id);
+      setSettled(settlement);
+      setResult(debateOf(settlement.output ?? ""));
+      setPaymentInfo(null);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes("cancel") || msg.includes("reject") || msg.includes("User")) {
-        setError(t("debate.cancelled"));
-      } else {
-        setError(msg);
-      }
+      const msg = errorText(err, t);
+      const cancelled = !(err instanceof ApiError) && /cancel|reject|User/.test(msg);
+      setError(cancelled ? t("debate.cancelled") : msg);
     } finally {
       setLoading(false);
       setCurrentStep("");
@@ -404,28 +370,24 @@ export default function DebatePage() {
 
           {/* Settlement info */}
           <div className="mt-6 pt-4 space-y-2" style={{ borderTop: "1px solid var(--border)" }}>
-            {result._settlement && (
+            {settled?.settlement && (
               <div className="p-4 border" style={{ background: "var(--surface)", borderColor: "var(--border)" }}>
                 <div className="field-label">{t("debate.settlement")}</div>
                 <div className="text-sm space-y-1">
                   <div className="flex justify-between">
                     <span style={{ color: "var(--muted)" }}>{t("debate.actualCost")}</span>
-                    <span className="font-mono">{result._settlement.actual_cost_usdc} USDC</span>
+                    <span className="font-mono">{settled.settlement.cost_usdc} USDC</span>
                   </div>
                   <div className="text-xs font-mono" style={{ color: "var(--dim)" }}>
-                    TX: {result._settlement.settle_tx?.slice(0, 16)}...
+                    TX: {settled.settlement.tx.slice(0, 16)}...
                   </div>
                 </div>
               </div>
             )}
             <div className="text-xs flex items-center gap-2" style={{ color: "var(--dim)" }}>
-              <span>Status: {String(result._settlement_status || "pending")}</span>
-              {result._compliant != null && (
-                <span>Compliance: {result._compliant ? "PASS" : "FAIL"}</span>
-              )}
-              {result._escrow_tx && (
-                <span>Escrow: {result._escrow_tx.slice(0, 12)}...</span>
-              )}
+              <span>Status: {settled?.settlement_status ?? "pending"}</span>
+              {settled && <span>Compliance: {settled.evidence.verdict === "passed" ? "PASS" : "FAIL"}</span>}
+              {settled?.escrow_tx && <span>Escrow: {settled.escrow_tx.slice(0, 12)}...</span>}
             </div>
           </div>
         </div>

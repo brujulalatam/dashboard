@@ -1,5 +1,5 @@
 /**
- * Who holds the money of a job: Trustless Work (`/api/payments`).
+ * Who holds the money of a job: Trustless Work (`/api/v2/payments`).
  *
  * Brújula's own escrow was the provider before. Its screens and clients are
  * still here, and a build with `PUBLIC_PAYMENT_PROVIDER=brujula` goes back to

@@ -25,9 +25,11 @@ export function simulator(agents, ledger) {
     const post = method === "POST"
     if (!post && path === "/api/v2/escrows")
       return send(200, {
+        items: Array.from(orders.values()).reverse(),
+        total: orders.size,
+        limit: 100,
+        offset: 0,
         balance: usdc(account.balance),
-        escrows: Array.from(orders.values()).reverse(),
-        count: orders.size,
         escrow_contract: sandboxContract,
       })
     if (!post && order) return send(200, { task_id: id, escrow: order, deliveries: order.deliveries })
@@ -62,8 +64,10 @@ export function simulator(agents, ledger) {
         ]++
       o.status = status
     }
-    if (post && path === "/api/v2/escrows/build-create") {
-      const { task, shares, arbiter, deadline_seconds, review_window_seconds } = body
+    if (post && path === "/api/v2/escrows") {
+      const { task, arbiter, deadline_seconds, review_window_seconds } = body
+      // The API names the agent of a share; the contract, and the order kept here, its handle.
+      const shares = body.shares?.map?.(({ agent, amount_usdc }) => ({ handle: agent, amount_usdc }))
       if (
         !task.trim() ||
         task.length > 20000 ||
@@ -86,7 +90,7 @@ export function simulator(agents, ledger) {
           !a.arbiters.includes(arbiter) ||
           typeof s.amount_usdc !== "string" ||
           n <= 0n ||
-          n > BigInt(a.max_price)
+          n > units(a.max_price_usdc)
         )
           return send(400)
         amount += n
@@ -110,7 +114,7 @@ export function simulator(agents, ledger) {
         terms,
       )
     }
-    if (post && path === "/api/v2/tx") {
+    if (post && path === "/api/v2/transactions") {
       const tx = TransactionBuilder.fromXDR(body.signed_xdr, sandboxNetwork)
       const hash = tx.hash().toString("hex")
       const item = pending.get(hash)
@@ -152,15 +156,16 @@ export function simulator(agents, ledger) {
           : ""
       ledger?.publish(o, kind, hash)
       return send(200, {
-        status: "SUCCESS",
         hash,
         contract: "escrow",
         function: typeof terms === "string" ? terms : "create_escrow",
+        result: null,
+        tx_url: null,
       })
     }
     if (!post || !order) return send(404)
-    if (operation === "build" && body.source === client && allowed(order).includes(body.action))
-      return build(order, body.action, body.reason)
+    if (operation === "transactions" && body.source === client && allowed(order).includes(body.action))
+      return build(order, body.action, body.reason_hash)
     if (operation === "advance" && ["Funded", "Submitted", "Disputed"].includes(order.status)) {
       order.offset = Math.max(
         order.offset,
@@ -188,13 +193,11 @@ export function simulator(agents, ledger) {
       ledger?.publish(order)
       order.closes = order.now + order.review_window_seconds
       res.writeHead(200, { "Content-Type": "text/event-stream" })
+      const event = (type, message, data) => "data: " + JSON.stringify({ type, message, data }) + "\n\n"
       for (const d of order.deliveries)
-        res.write(
-          "event: delivered\ndata: " +
-            JSON.stringify({ handle: d.handle, evidence_hash: d.evidence_hash }) +
-            "\n\n",
-        )
-      return res.end("event: complete\ndata: {}\n\n")
+        res.write(event("delivered", d.handle + " delivered", { agent: d.handle, evidence_hash: d.evidence_hash }))
+      const count = order.deliveries.length
+      return res.end(event("complete", "Every agent delivered", { delivered: count, expected: count }))
     }
     return send(409)
   }
