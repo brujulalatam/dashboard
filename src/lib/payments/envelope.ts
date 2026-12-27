@@ -51,7 +51,7 @@ type EscrowRecord = {
   amount?: unknown
   platform_fee?: unknown
   roles?: Record<string, unknown>
-  milestones?: { approved?: unknown; evidence?: unknown }[]
+  milestones?: { approved?: unknown; evidence?: unknown; status?: unknown }[]
   flags?: Record<string, unknown>
   trustline?: { address?: unknown }
 }
@@ -75,8 +75,9 @@ function requireTerms(value: unknown, payment: Payment): void {
   const wrong = pairs.find(([, actual, expected]) => actual !== expected)
   if (wrong) throw new EnvelopeError(`The contract's ${wrong[0]} is not the agreed one`)
   const [milestone] = escrow.milestones!
-  // It takes evidence at creation. Empty here, any hash it holds later was written by the agent's key.
-  if (Object.values(escrow.flags ?? {}).some(Boolean) || milestone.approved || milestone.evidence) {
+  // It takes both at creation. Without them here, a later delivery was written by the agent's key.
+  const delivered = milestone.evidence || milestone.status === "delivered"
+  if (Object.values(escrow.flags ?? {}).some(Boolean) || milestone.approved || delivered) {
     throw new EnvelopeError("The contract would start already delivered, approved or closed")
   }
 }

@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
   readZip: vi.fn(),
 }))
 const wallet = vi.hoisted(() => ({ signTransaction: vi.fn() }))
-const contract = vi.hoisted(() => ({ requireKnownCode: vi.fn() }))
+const contract = vi.hoisted(() => ({ requireKnownCode: vi.fn(), requireRegisteredAgent: vi.fn() }))
 vi.mock("@/lib/payments/api", async (original) => ({ ...(await original<object>()), ...api }))
 vi.mock("@/lib/wallet", () => wallet)
 vi.mock("@/lib/payments/contract", () => contract)
@@ -118,6 +118,13 @@ describe("hiring", () => {
     open(paymentAt("deployed"), true)
     expect(await screen.findByText(es["payment.error.unexpected_transaction"])).toBeInTheDocument()
     expect(contract.requireKnownCode).toHaveBeenCalledWith(CONTRACT)
+    expect(wallet.signTransaction).not.toHaveBeenCalled()
+  })
+
+  it.each(["draft", "deployed"] as const)("signs nothing for a %s payment that would pay another account", async (status) => {
+    contract.requireRegisteredAgent.mockRejectedValue(new PaymentError("unexpected_transaction", "other accounts"))
+    open(paymentAt(status), true)
+    expect(await screen.findByText(es["payment.error.unexpected_transaction"])).toBeInTheDocument()
     expect(wallet.signTransaction).not.toHaveBeenCalled()
   })
 

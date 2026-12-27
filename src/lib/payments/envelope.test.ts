@@ -73,9 +73,12 @@ describe("the check before the wallet signs", () => {
     expect(() => check("fund", wrong)).toThrow(term)
   })
 
-  it("refuses a contract that starts with evidence nobody delivered", () => {
+  it.each([
+    ["evidence", "ab".repeat(32), "pending"],
+    ["the delivered status", "", "delivered"],
+  ])("refuses a contract that starts with %s before any delivery", (_, evidence, status) => {
     const delivered = (parts: EnvelopeParts) => {
-      const escrow = escrowScVal(payment(), "ab".repeat(32))
+      const escrow = escrowScVal(payment(), evidence, status)
       if (parts.fn === "fund_escrow") parts.args[1] = escrow
       else parts.args[4] = xdr.ScVal.scvVec([escrow])
     }

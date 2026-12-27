@@ -158,7 +158,8 @@ Renamed from the Next app: `NEXT_PUBLIC_API_URL` (mcp-meta) is `PUBLIC_MCP_META_
 - **Payments.** Trustless Work holds the money of every job, in one contract per payment. The API
   (`/api/payments`, Contract A3 in the backend's `docs/ARCHITECTURE.md`) builds each transaction, and the client signs
   all four: create, deposit, approve and release. Before opening the wallet, `src/lib/payments/envelope.ts` checks
-  that the transaction does exactly the agreed step and nothing else, and before the deposit the code of the contract is read from Stellar; keep those checks strict.
+  that the transaction does exactly the agreed step and nothing else, and before the deposit the agent's accounts (from the registry) and the code of the contract are read from Stellar;
+keep those checks strict.
   `src/screens/payments/` has hiring (`/hire`), the client's payments (`/escrows`) and the admins' disputes
   (`/disputes`), and `/verify` compares a delivery with the payment's own contract: the API says which contract that is,
   and the hash comes from Stellar. Test USDC is Circle's, swapped

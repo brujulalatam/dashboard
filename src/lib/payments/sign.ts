@@ -50,9 +50,9 @@ export async function signStep(
   } catch (error) {
     throw new PaymentError("unexpected_transaction", error instanceof Error ? error.message : String(error))
   }
-  if (step === "fund") {
-    const { requireKnownCode } = await import("@/lib/payments/contract")
-    await requireKnownCode(payment.contract_id!)
+  if (step === "deploy" || step === "fund") {
+    const { requireKnownCode, requireRegisteredAgent } = await import("@/lib/payments/contract")
+    await Promise.all([requireRegisteredAgent(payment), step === "fund" && requireKnownCode(payment.contract_id!)])
   }
   onPhase("signing")
   const signed = await signOwn(tx, payment.client)

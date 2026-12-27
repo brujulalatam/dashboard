@@ -1,9 +1,9 @@
 /** The payments library against what Stellar and the API really answer. */
 
-import { Address, Keypair, TransactionBuilder, xdr, type Transaction } from "stellar-sdk-17"
+import { Address, Keypair, nativeToScVal, scValToNative, SorobanDataBuilder, TransactionBuilder, xdr, type Operation, type Transaction } from "stellar-sdk-17"
 import { PaymentError, runAgent } from "@/lib/payments/api"
-import { readContract, requireKnownCode } from "@/lib/payments/contract"
-import { PASSPHRASE, USDC_ISSUER } from "@/lib/payments/network"
+import { readContract, requireKnownCode, requireRegisteredAgent } from "@/lib/payments/contract"
+import { PASSPHRASE, REGISTRY, USDC_ISSUER } from "@/lib/payments/network"
 import { getTestUsdc, readFunds } from "@/lib/payments/usdc"
 import type { WorkEvent } from "@/lib/payments/types"
 import { CLIENT, CONTRACT, escrowScVal, payment, paymentAt, signedWith, WASM_HASH } from "@/test/payment-fixtures"
@@ -91,6 +91,48 @@ describe("a payment's contract", () => {
   it("does not take an RPC that fails for a missing contract", async () => {
     network.mockImplementation(() => new Response("down", { status: 503 }))
     await expect(readContract(CONTRACT)).rejects.toBeDefined()
+  })
+})
+
+describe("an agent's record", () => {
+  const { roles } = payment()
+  /** What simulating `terms` on the registry returns. */
+  function registered(terms: Record<string, string> | null) {
+    const value = terms === null ? xdr.ScVal.scvVoid() : nativeToScVal(
+      Object.fromEntries(Object.entries(terms).map(([name, account]) => [name, new Address(account)])),
+      { type: Object.fromEntries(Object.keys(terms).map((name) => [name, ["symbol", null]])) },
+    )
+    network.mockImplementation((_, init) =>
+      Response.json({
+        jsonrpc: "2.0",
+        id: JSON.parse(String(init!.body)).id,
+        result: { latestLedger: 2, minResourceFee: "1", transactionData: new SorobanDataBuilder().build().toXDR("base64"), events: [], results: [{ auth: [], xdr: value.toXDR("base64") }] },
+      }))
+  }
+
+  it("has to name the accounts the payment names", async () => {
+    registered({ delivery_key: roles.service_provider, payout: roles.receiver })
+    await expect(requireRegisteredAgent(payment())).resolves.toBeUndefined()
+    const { transaction } = JSON.parse(String(network.mock.calls[0]![1]!.body)).params
+    const [call] = (TransactionBuilder.fromXDR(transaction, PASSPHRASE) as Transaction).operations as Operation.InvokeHostFunction[]
+    const { func } = call!
+    if (func.type !== "hostFunctionTypeInvokeContract") throw new Error(func.type)
+    const { contractAddress, functionName, args } = func.invokeContract
+    expect([Address.fromScAddress(contractAddress).toString(), String(functionName), scValToNative(args[0]!)]).toEqual([REGISTRY, "terms", payment().agent])
+  })
+
+  it.each([
+    ["another payout", { delivery_key: roles.service_provider, payout: CLIENT.publicKey() }],
+    ["another delivery key", { delivery_key: CLIENT.publicKey(), payout: roles.receiver }],
+    ["no record", null],
+  ])("stops the payment with %s", async (_, terms) => {
+    registered(terms)
+    await expect(requireRegisteredAgent(payment())).rejects.toMatchObject({ code: "unexpected_transaction" })
+  })
+
+  it("does not take a silent RPC for a yes", async () => {
+    network.mockImplementation(() => new Response("down", { status: 503 }))
+    await expect(requireRegisteredAgent(payment())).rejects.toMatchObject({ code: "offline" })
   })
 })
 

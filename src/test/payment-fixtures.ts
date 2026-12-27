@@ -87,7 +87,7 @@ const struct = (fields: Record<string, xdr.ScVal>) =>
 const units = (usdc: string) => BigInt(Math.round(Number(usdc) * 1e7))
 
 /** What the contract stores for a payment. `evidence` as the agent would have written it. */
-export function escrowScVal(p: Payment, evidence = ""): xdr.ScVal {
+export function escrowScVal(p: Payment, evidence = "", status = evidence ? "delivered" : "pending"): xdr.ScVal {
   return struct({
     engagement_id: string(p.id),
     title: string("Agent Brujula"),
@@ -106,7 +106,7 @@ export function escrowScVal(p: Payment, evidence = ""): xdr.ScVal {
     milestones: xdr.ScVal.scvVec([
       struct({
         description: string("Delivery"),
-        status: string(evidence ? "delivered" : "pending"),
+        status: string(status),
         evidence: string(evidence),
         approved: xdr.ScVal.scvBool(false),
       }),
