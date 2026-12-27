@@ -3,7 +3,7 @@ import { EscrowBar } from "@/components/escrow-bar"
 import { setActiveEscrow, updateEscrowStage } from "@/lib/active-escrow"
 import { es } from "@/lib/i18n/es"
 
-const nav = vi.hoisted(() => ({ path: "/agentes" }))
+const nav = vi.hoisted(() => ({ path: "/agents" }))
 vi.mock("@/lib/navigation", () => ({ usePathname: () => nav.path }))
 
 const open = (href?: string) =>
@@ -12,7 +12,7 @@ const open = (href?: string) =>
 beforeEach(() => {
   sessionStorage.clear()
   localStorage.clear()
-  nav.path = "/agentes"
+  nav.path = "/agents"
 })
 
 it("follows a payment to its own page, and stops calling the money locked once it ends", () => {

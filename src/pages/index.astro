@@ -5,5 +5,5 @@
  */
 import { optionalAppSession } from "@/lib/app-session"
 
-return Astro.redirect(optionalAppSession(Astro.cookies) ? "/agentes" : "/login", 302)
+return Astro.redirect(optionalAppSession(Astro.cookies) ? "/agents" : "/login", 302)
 ---

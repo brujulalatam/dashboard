@@ -13,20 +13,20 @@ import {
 
 beforeEach(() => {
   window.sessionStorage.clear()
-  window.history.replaceState(null, "", "/agentes")
+  window.history.replaceState(null, "", "/agents")
 })
 
 describe("takeRequestFromUrl", () => {
   test("keeps prompt and chip in the tab and takes them out of the URL", () => {
-    window.history.replaceState(null, "", "/agentes?prompt=Compar%C3%A1%20%20tres%20billeteras&chip=Investigar&x=1#top")
+    window.history.replaceState(null, "", "/agents?prompt=Compar%C3%A1%20%20tres%20billeteras&chip=Investigar&x=1#top")
 
     expect(takeRequestFromUrl()).toEqual({ prompt: "Compará tres billeteras", chip: "Investigar" })
-    expect(window.location.pathname + window.location.search + window.location.hash).toBe("/agentes?x=1#top")
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe("/agents?x=1#top")
     expect(JSON.parse(window.sessionStorage.getItem(REQUEST_KEY)!)).toEqual({ prompt: "Compará tres billeteras", chip: "Investigar" })
   })
 
   test("either value may be missing", () => {
-    window.history.replaceState(null, "", "/agentes?chip=Escribir")
+    window.history.replaceState(null, "", "/agents?chip=Escribir")
     expect(takeRequestFromUrl()).toEqual({ prompt: "", chip: "Escribir" })
     expect(window.location.search).toBe("")
   })

@@ -3,7 +3,7 @@
  * The catalogue, open to anyone.
  *
  * The landing promises "free to browse", and for a while that was false:
- * /agentes sat behind the wallet, so a first-time visitor who clicked
+ * /agents sat behind the wallet, so a first-time visitor who clicked
  * "browse" met a wallet prompt before seeing a single agent — and left.
  * Issue #2.
  *
@@ -14,7 +14,7 @@
  * card (/hire, /pm, /debate, /knowledge) are still guarded.
  */
 import BaseLayout from "@/layouts/BaseLayout.astro"
-import AgentesIsland from "@/islands/agentes"
+import AgentsIsland from "@/islands/agents"
 import { optionalAppSession } from "@/lib/app-session"
 import { pageProps } from "@/lib/page"
 
@@ -24,7 +24,7 @@ const address = optionalAppSession(Astro.cookies)
 <BaseLayout
   title="Agentes de IA"
   description="Mirá todos los agentes de IA de Brújula sin crear cuenta: qué hace cada uno y qué entrega. La billetera se pide recién cuando contratás."
-  canonical="/agentes"
+  canonical="/agents"
 >
-  <AgentesIsland client:load address={address} {...pageProps(Astro)} />
+  <AgentsIsland client:load address={address} {...pageProps(Astro)} />
 </BaseLayout>

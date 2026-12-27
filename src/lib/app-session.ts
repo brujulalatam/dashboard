@@ -12,7 +12,7 @@ export async function requireAppSession(cookies: AstroCookies): Promise<AppGate>
     // `expired` is told apart so the sign-in page can say "your session
     // ended" instead of "sign up" — different sentences for someone who was
     // working a minute ago.
-    return { ok: false, redirect: session.reason === "expired" ? "/login?motivo=vencida" : "/login" }
+    return { ok: false, redirect: session.reason === "expired" ? "/login?reason=expired" : "/login" }
   }
 
   return { ok: true, address: session.session.address }

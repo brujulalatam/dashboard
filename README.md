@@ -20,7 +20,7 @@ rendered on this server and call the code review API from here only (Contract B)
 
 ## Published agents on Stellar Testnet
 
-Run `npm run dev:agents` and open http://127.0.0.1:3012/agentes in a Freighter browser. This separate development origin has its own wallet selection and orders. It does not start the lab signer. Port 3011 still serves the standalone counters. Port 3010 runs the simulator.
+Run `npm run dev:agents` and open http://127.0.0.1:3012/agents in a Freighter browser. This separate development origin has its own wallet selection and orders. It does not start the lab signer. Port 3011 still serves the standalone counters. Port 3010 runs the simulator.
 
 Run `npm run agents:check` after installing the isolated SDK described below. It checks the published agent card, API configuration, registry, and the SEP-53 challenge for a fresh disposable public key. It also reads the Testnet deployments. The process exits nonzero when prerequisites fail. It does not sign, submit, or execute work.
 
@@ -43,7 +43,7 @@ npm run dev:testnet
 
 Setup is a one-time **public Testnet write**. It uses disposable Friendbot accounts, buys 2 test USDC for the harness with at most 50 test XLM and registers two local text counters. Lab credentials are outside the repository in ~/.brujula-testnet-lab/roles.json (0600). Keep that directory private and retain it for outstanding deliveries. The dashboard runner binds its agent adapter to 127.0.0.1:5059 and accepts requests from http://127.0.0.1:3011 only. Stop it with Ctrl+C. The public registry entries persist after shutdown. The lab has no connection to the hosted marketplace.
 
-1. Open http://127.0.0.1:3011/agentes in a browser with Freighter. Choose Stellar Testnet, activate a fresh test account with Friendbot and connect it. The dashboard remembers the public key for this tab. Disconnect clears that selection. Manage extension permissions separately in Freighter.
+1. Open http://127.0.0.1:3011/agents in a browser with Freighter. Choose Stellar Testnet, activate a fresh test account with Friendbot and connect it. The dashboard remembers the public key for this tab. Disconnect clears that selection. Manage extension permissions separately in Freighter.
 2. Select a counter and enter sample text. If needed, request 2 test USDC. Review the optional trustline and strict receive swap (up to 50 test XLM) in Freighter. Availability depends on Testnet liquidity.
 3. Review shares (up to 0.1 USDC per counter), arbiter and deadlines. Sign the separate Escrow V2 transaction. The dashboard validates the invocation and limits the fee to 2 test XLM. It sends signed envelopes directly to Stellar RPC.
 4. Open protected payments, generate the sample delivery, verify its evidence and approve or dispute in Freighter. Testnet deadlines run in real time. There is no interactive arbiter in the lab. An unresolved dispute can be split after 30 days. If submission times out, check the public dashboard before signing again.
@@ -65,7 +65,7 @@ The report lists transaction hashes, task IDs, delivery commitments, reputation 
 
 Run `npm ci` and `npm run dev:local`. Open http://127.0.0.1:3010/login. The local runner starts Astro and a loopback fixture on port 5058. It generates an isolated session secret on each start. No production API, Cosmos credentials, funds or backend checkout are required.
 
-Use a temporary wallet (tab storage only) or connect Freighter on Stellar Testnet. Sign one SEP-53 message. Try /hire before signing in to check the return path, reload, then use /register to skip or save a profile. Sign out from the sidebar. Profiles, challenges and tokens disappear when the runner stops. Open `/agentes` to search seven sample listings (six available). Use `/explore?agent=research-agent` to inspect a price cap and reputation, then select the agent and save a per-tab draft. The fixture serves synthetic agent cards and Registry V2 responses from `scripts/catalogue.json`. It does not send transactions. Stop both services with Ctrl+C.
+Use a temporary wallet (tab storage only) or connect Freighter on Stellar Testnet. Sign one SEP-53 message. Try /hire before signing in to check the return path, reload, then use /register to skip or save a profile. Sign out from the sidebar. Profiles, challenges and tokens disappear when the runner stops. Open `/agents` to search seven sample listings (six available). Use `/explore?agent=research-agent` to inspect a price cap and reputation, then select the agent and save a per-tab draft. The fixture serves synthetic agent cards and Registry V2 responses from `scripts/catalogue.json`. It does not send transactions. Stop both services with Ctrl+C.
 
 For a real integration the API must accept the app origin in ALLOWED_ORIGINS and AUTH_AUDIENCES and share SESSION_TOKEN_SECRET with the dashboard server. Never expose it as a PUBLIC variable. The normal dev and production commands do not start the fixture.
 
@@ -130,7 +130,7 @@ runtime. Defaults are production's (see `src/lib/env.ts`); `.env.example` lists 
 | --- | --- | --- |
 | `PUBLIC_MARKETPLACE_URL` | build | Orchestrator API: `/api/*`, profile, PM, code review. Default `https://api.agentbrujula.com` |
 | `PUBLIC_MCP_META_URL` | build | mcp-meta: agent card, A2A, `/v1/execute`, `/v1/tasks`. Default `https://mcp.agentbrujula.com` |
-| `PUBLIC_LANDING_URL` | build | The landing. `/preguntas`, `/ofrecer`, `/empezar` redirect there. Default `https://agentbrujula.com` |
+| `PUBLIC_LANDING_URL` | build | The landing. `/faq`, `/offer-your-agent` and `/get-started` live there. Default `https://agentbrujula.com` |
 | `PUBLIC_APP_URL` | build | This app's address (canonical links, origin check). Default `https://app.agentbrujula.com` |
 | `PUBLIC_STELLAR_NETWORK` | build | `TESTNET` (default) or `PUBLIC` |
 | `PUBLIC_HORIZON_URL` | build | Optional Horizon URL |
@@ -149,8 +149,8 @@ Renamed from the Next app: `NEXT_PUBLIC_API_URL` (mcp-meta) is `PUBLIC_MCP_META_
 
 - **Wallet session.** The API issues the session token; `POST /api/session` verifies it with
   `SESSION_TOKEN_SECRET` and keeps it in the httpOnly `brujula_session` cookie. `src/middleware.ts` sends
-  visitors without it from `/escrows` to `/login?volver=…`; the page then checks the token
-  (`src/lib/app-session.ts`). `/agentes` and `/code-review` are public.
+  visitors without it from `/escrows` to `/login?returnTo=…`; the page then checks the token
+  (`src/lib/app-session.ts`). `/agents` and `/code-review` are public.
 - **Waitlist.** Every screen that runs agents (`/pm`, `/hire`, `/debate`, `/deploy`, `/knowledge`) asks for the GitHub
   sign-in of code review and an approved account (`src/lib/access-gate.ts`). `/pm` needs nothing else. The rest
   also need a wallet, to pay: the server links it to the person (`POST /api/access/wallet`), and the API refuses
@@ -188,8 +188,8 @@ keep those checks strict.
   finished report's findings to be fixed, one at a time or every open one at once
   (`/code-review/<owner>/<repo>/reports/<id>/fixes`); Lyzard opens a pull request with the fixes, and the report
   page shows where each finding stands (`src/lib/code-review-fixes.ts`) and refreshes while a fix runs.
-- **From the landing.** The landing links to `/agentes?prompt=…&chip=…`; the catalogue shows the request,
-  opens the chip's group, keeps it in `sessionStorage` (`brujula:pedido`) and takes it out of the URL; the hire
+- **From the landing.** The landing links to `/agents?prompt=…&chip=…`; the catalogue shows the request,
+  opens the chip's group, keeps it in `sessionStorage` (`brujula:request`) and takes it out of the URL; the hire
   form or the PM starts with it written. The language is the `lang` cookie, shared with the landing on
   `agentbrujula.com`.
 

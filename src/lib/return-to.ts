@@ -8,7 +8,7 @@
  *
  * The caller gets this from a query parameter, which means it comes from
  * whoever wrote the link — including a stranger. An unchecked value here is
- * the classic open redirect: `/login?volver=https://sitio-falso` turns our
+ * the classic open redirect: `/login?returnTo=https://sitio-falso` turns our
  * sign-in page into a springboard that lends it our domain's credibility.
  *
  * So only same-origin paths survive, and "same-origin path" is narrower
@@ -22,7 +22,7 @@
  *
  * Anything that is not plainly one of our own paths falls back to `fallback`.
  */
-export function safeReturnTo(value: string | undefined | null, fallback = "/agentes"): string {
+export function safeReturnTo(value: string | undefined | null, fallback = "/agents"): string {
   if (!value) return fallback
 
   let decoded: string

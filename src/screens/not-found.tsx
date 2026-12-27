@@ -66,7 +66,7 @@ export default function NotFound() {
           <Link href={landingUrl("/")} className="btn-primary btn-inline" style={{ textDecoration: "none" }}>
             {t("notFound.home")}
           </Link>
-          <Link href="/agentes" className="btn-ghost btn-inline" style={{ textDecoration: "none" }}>
+          <Link href="/agents" className="btn-ghost btn-inline" style={{ textDecoration: "none" }}>
             {t("notFound.agents")}
           </Link>
         </div>

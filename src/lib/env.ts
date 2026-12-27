@@ -29,7 +29,7 @@ export const MARKETPLACE_URL = url(import.meta.env.PUBLIC_MARKETPLACE_URL, "http
  */
 export const MCP_META_URL = url(import.meta.env.PUBLIC_MCP_META_URL, "https://mcp.agentbrujula.com")
 
-/** The marketing site; `/`, `/preguntas`, `/ofrecer` and `/empezar` live there. */
+/** The marketing site; `/`, `/faq`, `/offer-your-agent` and `/get-started` live there. */
 export const LANDING_URL = url(import.meta.env.PUBLIC_LANDING_URL, "https://agentbrujula.com")
 
 /** This dashboard's own public address, for canonical links and the sitemap. */
@@ -49,7 +49,7 @@ export const EXPLORER_URL = IS_MAINNET
   ? "https://stellar.expert/explorer/public"
   : "https://stellar.expert/explorer/testnet"
 
-/** A link to the marketing site, for a path such as `/empezar`. */
+/** A link to the marketing site, for a path such as `/get-started`. */
 export function landingUrl(path = "/"): string {
   return path === "/" ? `${LANDING_URL}/` : `${LANDING_URL}${path.startsWith("/") ? path : `/${path}`}`
 }

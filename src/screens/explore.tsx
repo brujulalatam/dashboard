@@ -67,7 +67,7 @@ export default function ExplorePage({ preview = false }: { preview?: boolean } =
   const { skills, loading, warning, error, contract, retry } = useCatalogue(handle)
   return (
     <div className="page catalogue">
-      <Link className="market-link" href="/agentes">
+      <Link className="market-link" href="/agents">
         ← {t(preview ? "market.change" : "market.back")}
       </Link>
       <section style={{ padding: "24px 0" }}>

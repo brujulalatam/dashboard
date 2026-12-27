@@ -1,10 +1,10 @@
 /**
  * The request someone typed on the landing, carried into the app.
  *
- * The landing used to keep it in `sessionStorage` under `brujula:pedido` and
+ * The landing used to keep it in `sessionStorage` under `brujula:request` and
  * open the catalogue. The landing now lives on another origin, so it sends
  * the same two values in the URL instead:
- * `/agentes?prompt=<text>&chip=<label>` (either may be missing). The
+ * `/agents?prompt=<text>&chip=<label>` (either may be missing). The
  * catalogue moves them into that same `sessionStorage` record, takes them out
  * of the address bar, and the screen the person picks next (the hire form or
  * the PM) starts with the request already written. It is used once.
@@ -12,7 +12,7 @@
 
 import type { Key } from "@/lib/i18n/translate"
 
-export const REQUEST_KEY = "brujula:pedido"
+export const REQUEST_KEY = "brujula:request"
 
 /** Longest request kept; the landing's box is far shorter in practice. */
 const MAX_PROMPT = 2000
