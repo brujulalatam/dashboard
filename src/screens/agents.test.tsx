@@ -26,7 +26,7 @@ vi.mock("@/lib/api", () => ({
   getAgentCard: vi.fn(),
 }));
 
-import HomePage from "@/screens/agentes";
+import HomePage from "@/screens/agents";
 import { getAgentCard } from "@/lib/api";
 
 const mockCard = getAgentCard as MockedFunction<typeof getAgentCard>;
@@ -56,7 +56,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockRegistry(SKILLS.map(s=>s.id));
   window.sessionStorage.clear();
-  window.history.replaceState(null, "", "/agentes");
+  window.history.replaceState(null, "", "/agents");
 });
 
 describe("Catalogue", () => {
@@ -187,7 +187,7 @@ describe("Catalogue", () => {
    * screen and takes it out of the address bar.
    */
   test("a request from the landing is shown, filtered by its chip and kept for the next screen", async () => {
-    window.history.replaceState(null, "", "/agentes?prompt=Qu%C3%A9%20pasa%20con%20los%20pagos&chip=Investigar");
+    window.history.replaceState(null, "", "/agents?prompt=Qu%C3%A9%20pasa%20con%20los%20pagos&chip=Investigar");
     mockCard.mockResolvedValue({ skills: SKILLS } as any);
     render(<HomePage />);
 
@@ -195,7 +195,7 @@ describe("Catalogue", () => {
     expect(screen.getByTestId("landing-request")).toHaveTextContent("Qué pasa con los pagos");
     await waitFor(() => expect(screen.queryByText("PM Planner")).toBeNull());
     expect(window.location.search).toBe("");
-    expect(JSON.parse(window.sessionStorage.getItem("brujula:pedido")!)).toEqual({
+    expect(JSON.parse(window.sessionStorage.getItem("brujula:request")!)).toEqual({
       prompt: "Qué pasa con los pagos",
       chip: "Investigar",
     });

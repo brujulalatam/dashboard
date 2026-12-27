@@ -172,49 +172,49 @@ describe("verifySession", () => {
 describe("safeReturnTo", () => {
 
   test("keeps our own paths", () => {
-    expect(safeReturnTo("/agentes")).toBe("/agentes")
+    expect(safeReturnTo("/agents")).toBe("/agents")
     expect(safeReturnTo("/pm")).toBe("/pm")
     expect(safeReturnTo("/escrows?x=1")).toBe("/escrows?x=1")
   })
 
   test("falls back when there is nothing to return to", () => {
-    expect(safeReturnTo(undefined)).toBe("/agentes")
-    expect(safeReturnTo(null)).toBe("/agentes")
-    expect(safeReturnTo("")).toBe("/agentes")
+    expect(safeReturnTo(undefined)).toBe("/agents")
+    expect(safeReturnTo(null)).toBe("/agents")
+    expect(safeReturnTo("")).toBe("/agents")
     expect(safeReturnTo("", "/pm")).toBe("/pm")
   })
 
   test("refuses absolute URLs", () => {
-    expect(safeReturnTo("https://sitio-falso.com")).toBe("/agentes")
-    expect(safeReturnTo("http://sitio-falso.com")).toBe("/agentes")
+    expect(safeReturnTo("https://sitio-falso.com")).toBe("/agents")
+    expect(safeReturnTo("http://sitio-falso.com")).toBe("/agents")
     // Even our own, spelled absolutely: there is no reason to need it.
-    expect(safeReturnTo("https://agentbrujula.com/pm")).toBe("/agentes")
+    expect(safeReturnTo("https://agentbrujula.com/pm")).toBe("/agents")
   })
 
   /** The one that looks like a path and is not. */
   test("refuses protocol-relative URLs", () => {
-    expect(safeReturnTo("//sitio-falso.com")).toBe("/agentes")
-    expect(safeReturnTo("//sitio-falso.com/pm")).toBe("/agentes")
+    expect(safeReturnTo("//sitio-falso.com")).toBe("/agents")
+    expect(safeReturnTo("//sitio-falso.com/pm")).toBe("/agents")
   })
 
   /** Normalised to a slash by several browsers. */
   test("refuses the backslash variant", () => {
-    expect(safeReturnTo("/\\sitio-falso.com")).toBe("/agentes")
+    expect(safeReturnTo("/\\sitio-falso.com")).toBe("/agents")
   })
 
   test("refuses a path carrying control characters", () => {
-    expect(safeReturnTo("/agentes\n")).toBe("/agentes")
-    expect(safeReturnTo("/\t/sitio-falso.com")).toBe("/agentes")
+    expect(safeReturnTo("/agents\n")).toBe("/agents")
+    expect(safeReturnTo("/\t/sitio-falso.com")).toBe("/agents")
   })
 
   /** Encoding is not a way around any of the above. */
   test("decodes before deciding", () => {
-    expect(safeReturnTo(encodeURIComponent("//sitio-falso.com"))).toBe("/agentes")
-    expect(safeReturnTo("%2F%2Fsitio-falso.com")).toBe("/agentes")
-    expect(safeReturnTo("%2Fagentes")).toBe("/agentes")
+    expect(safeReturnTo(encodeURIComponent("//sitio-falso.com"))).toBe("/agents")
+    expect(safeReturnTo("%2F%2Fsitio-falso.com")).toBe("/agents")
+    expect(safeReturnTo("%2Fagents")).toBe("/agents")
   })
 
   test("refuses malformed encoding rather than guessing", () => {
-    expect(safeReturnTo("/%E0%A4%A")).toBe("/agentes")
+    expect(safeReturnTo("/%E0%A4%A")).toBe("/agents")
   })
 })

@@ -24,8 +24,8 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
 
   /** Where they were going before the wall stopped them. Validated. */
-  const destination = safeReturnTo(params.get("volver"))
-  const expired = params.get("motivo") === "vencida"
+  const destination = safeReturnTo(params.get("returnTo"))
+  const expired = params.get("reason") === "expired"
 
   /** Someone who is already in should not be asked to sign in again. */
   useEffect(() => {

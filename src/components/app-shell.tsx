@@ -33,7 +33,7 @@ type Section = { href: string; key: Key; icon: IconName; /** A number to act on,
 
 /** Built sections. Each one is a real screen. */
 const SECTIONS: Section[] = [
-  { href: "/agentes", key: "nav.agents", icon: "user" },
+  { href: "/agents", key: "nav.agents", icon: "user" },
   { href: "/pm", key: "nav.pm", icon: "list" },
   { href: "/dashboard", key: "activity.nav", icon: "bars" },
   { href: "/escrows", key: "nav.escrows", icon: "lock" },
@@ -63,7 +63,7 @@ const COMING: { key: Key; icon: IconName }[] = [
 
 const EXPLORER = EXPLORER_URL
 
-const baseSections = testnetPreview ? SECTIONS.filter(s => ["/dashboard","/verify","/agentes","/escrows"].includes(s.href)) : SECTIONS
+const baseSections = testnetPreview ? SECTIONS.filter(s => ["/dashboard","/verify","/agents","/escrows"].includes(s.href)) : SECTIONS
 const NETWORK = localDemo ? "Local" : NETWORK_LABEL
 
 /**
@@ -174,7 +174,7 @@ export function AppShell({ address, children }: { address: string | null; childr
   return (
     <div className="app-shell">
       <aside className="app-sidebar is-dark">
-        <Link href={testnetPreview?"/dashboard":"/agentes"} style={{ textDecoration: "none", color: "var(--text)", padding: "0 10px" }}>
+        <Link href={testnetPreview?"/dashboard":"/agents"} style={{ textDecoration: "none", color: "var(--text)", padding: "0 10px" }}>
           <BrujulaWordmark height={34} />
         </Link>
 
@@ -295,7 +295,7 @@ export function AppShell({ address, children }: { address: string | null; childr
               <span className="avatar" title={name || short}>{initial}</span>
             ) : noWallet ? null : (
               <Link
-                href={`/login?volver=${encodeURIComponent(pathname)}`}
+                href={`/login?returnTo=${encodeURIComponent(pathname)}`}
                 className="btn-primary btn-sm"
                 style={{ textDecoration: "none" }}
               >
@@ -334,14 +334,14 @@ function GuestBox({ pathname }: { pathname: string }) {
       </p>
       <p className="t-small" style={{ margin: "0 0 12px" }}>{t("shell.guestHint")}</p>
       <Link
-        href={`/login?volver=${encodeURIComponent(pathname)}`}
+        href={`/login?returnTo=${encodeURIComponent(pathname)}`}
         className="btn-primary btn-sm"
         style={{ width: "100%" }}
       >
         {t("shell.guestConnect")}
       </Link>
       <Link
-        href={landingUrl("/empezar")}
+        href={landingUrl("/get-started")}
         className="t-small"
         style={{ display: "block", marginTop: 10, color: "var(--text)", fontFamily: "var(--mono)", fontSize: 11, textDecoration: "underline", textUnderlineOffset: 3 }}
       >

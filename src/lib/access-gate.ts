@@ -49,7 +49,7 @@ export async function requirePayingAccess(cookies: AstroCookies, url: URL): Prom
   const wallet = await requireAppSession(cookies)
   if (!wallet.ok) {
     const target = new URL(wallet.redirect, url)
-    target.searchParams.set("volver", `${url.pathname}${url.search}`)
+    target.searchParams.set("returnTo", `${url.pathname}${url.search}`)
     return { ok: false, redirect: `${target.pathname}${target.search}` }
   }
   return (await linkWallet(cookies)) ? wallet : { ok: false, reason: "unavailable" }

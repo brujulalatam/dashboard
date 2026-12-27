@@ -272,7 +272,7 @@ export async function finishWithWallet(ready: Ready): Promise<SignedIn> {
 /**
  * On testnet, a brand-new account does not exist until it holds lumens.
  * Friendbot funds it for free. Failures are ignored: the account can still
- * sign in, and /empezar explains how to fund it by hand.
+ * sign in, and /get-started explains how to fund it by hand.
  */
 export async function fundOnTestnet(address: string): Promise<void> {
   if (STELLAR_NETWORK === "PUBLIC") return

@@ -99,7 +99,7 @@ for (const [handle, pay, key] of [
           delivery_key: pub(key),
           max_price: units,
           arbiters: [pub(arbiter)],
-          url: "http://127.0.0.1:3011/agentes",
+          url: "http://127.0.0.1:3011/agents",
           capabilities: ["text-analysis"],
           model_tier: "LOCAL",
           max_tokens: 4096,

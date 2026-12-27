@@ -216,12 +216,12 @@ describe("HirePage welcome banner", () => {
 // ─────────────────────────────────────────────────────────────────────────
 describe("HirePage request from the landing", () => {
   test("starts with the request already written, and uses it once", async () => {
-    window.sessionStorage.setItem("brujula:pedido", JSON.stringify({ prompt: "Compará tres billeteras", chip: "Investigar" }));
+    window.sessionStorage.setItem("brujula:request", JSON.stringify({ prompt: "Compará tres billeteras", chip: "Investigar" }));
     render(<HirePage />);
 
     const box = await screen.findByLabelText(ui("hire.taskLabel"));
     await waitFor(() => expect(box).toHaveValue("Compará tres billeteras"));
-    expect(window.sessionStorage.getItem("brujula:pedido")).toBeNull();
+    expect(window.sessionStorage.getItem("brujula:request")).toBeNull();
   });
 });
 

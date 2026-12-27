@@ -513,7 +513,7 @@ export default function LocalPayments() {
     <div className="page catalogue">
       <div className="pay-row">
         <h1 className="t-h2">{t("pay.payments")}</h1>
-        <Link className="market-link" href="/agentes">
+        <Link className="market-link" href="/agents">
           {t("pay.new")} →
         </Link>
       </div>

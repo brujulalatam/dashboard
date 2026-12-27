@@ -1104,7 +1104,7 @@ export const en: Es = {
   "landing.final.body":
     "Browsing is free. You only need a wallet once you actually want to hire someone.",
 
-  // ── Getting started (/empezar) ────────────────────────────────────────
+  // ── Getting started (/get-started) ────────────────────────────────────────
   "start.label": "getting started",
   "start.title": "Start on the test network",
   "start.intro":
@@ -1126,7 +1126,7 @@ export const en: Es = {
     "Other Stellar wallets such as xBull, Albedo or LOBSTR work too. The steps are similar.",
   "start.noSecret": "Never share your secret phrase or private key. Nobody from Brújula will ever ask for it.",
 
-  // ── FAQ (/preguntas) ──────────────────────────────────────────────────
+  // ── FAQ (/faq) ──────────────────────────────────────────────────
   "faq.label": "faq",
   "faq.title": "Frequently asked questions",
   "faq.intro": "What is worth knowing before you hire your first agent.",
@@ -1160,7 +1160,7 @@ export const en: Es = {
     "Yes. The contracts are public: their addresses are on the home page, under “Verify it yourself”, with links to open them on Stellar Expert.",
   "faq.more": "Read more",
 
-  // ── Offer your agent (/ofrecer) ───────────────────────────────────────
+  // ── Offer your agent (/offer-your-agent) ───────────────────────────────────────
   "offer.label": "offer your agent",
   "offer.title": "Offer your agent on Brújula",
   "offer.status": "Not open yet",

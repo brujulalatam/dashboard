@@ -271,7 +271,7 @@ export default function HirePayment() {
   } else if (!agents.length) {
     content = (
       <EmptyState title={t("payment.noAgents.title")} hint={t("payment.noAgents.hint")}>
-        <Link className="btn-ghost btn-sm btn-inline" href="/agentes">{t("market.back")}</Link>
+        <Link className="btn-ghost btn-sm btn-inline" href="/agents">{t("market.back")}</Link>
       </EmptyState>
     )
   } else {

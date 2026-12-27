@@ -14,7 +14,7 @@ import { USER } from "@/test/code-review-fixtures";
 
 vi.mock("@/lib/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
-  usePathname: vi.fn(() => "/agentes"),
+  usePathname: vi.fn(() => "/agents"),
 }));
 
 vi.mock("@/lib/account", () => ({
@@ -61,7 +61,7 @@ describe("AppShell", () => {
     expect(screen.getByText(es["shell.guestTitle"])).toBeInTheDocument();
     const connect = screen.getAllByRole("link", { name: es["shell.guestConnect"] });
     expect(connect.length).toBeGreaterThan(0);
-    for (const link of connect) expect(link).toHaveAttribute("href", "/login?volver=%2Fagentes");
+    for (const link of connect) expect(link).toHaveAttribute("href", "/login?returnTo=%2Fagents");
 
     expect(screen.queryByText(es["auth.signOut"], { exact: false })).not.toBeInTheDocument();
     expect(getProfile).not.toHaveBeenCalled();
@@ -118,7 +118,7 @@ describe("AppShell", () => {
       await vi.waitFor(() => expect(link()).toHaveTextContent(`${es["cr.access.title"]}3`));
       expect(link()).toHaveAttribute("aria-current", "page");
       expect(document.querySelector('.side-nav a[href="/code-review"]')).not.toHaveAttribute("aria-current");
-      vi.mocked(usePathname).mockReturnValue("/agentes");
+      vi.mocked(usePathname).mockReturnValue("/agents");
     });
 
     test("is not in anyone else's, and a visitor asks nothing", async () => {

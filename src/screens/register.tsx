@@ -15,7 +15,7 @@ import { ErrorState, Loading } from "@/components/ui/states"
 type Step = "checking" | "role" | "wallet" | "profile" | "review" | "already"
 
 /** Where someone lands once they are in. */
-const HOME = "/agentes"
+const HOME = "/agents"
 
 export default function RegisterPage() {
   const { t } = useI18n()

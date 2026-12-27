@@ -9,6 +9,8 @@ review).
 - Imports always use the `@/` alias (`src/`); relative imports fail lint. Root config files are the exception.
 - Everything technical is in English. Spanish appears only in user-facing copy and in
   `src/lib/i18n/es.ts`; every key also exists in `en.ts` (TypeScript enforces it).
+- URLs are in English, always: paths and query parameters, also on screens in Spanish. The old Spanish addresses only
+  live as permanent redirects in the backend's `deploy/nginx/agentbrujula.conf`.
 - Code review copy never names the model or its maker.
 - Before finishing: `npm run check` (astro check, ESLint, Vitest, build) must pass.
 

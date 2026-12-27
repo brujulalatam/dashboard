@@ -311,18 +311,18 @@ describe("/api/pm", () => {
 describe("the wall", () => {
   test("escrows ask for the wallet first; the screens that run agents ask for GitHub, on the page", () => {
     for (const path of ["/escrows", "/escrows/x"]) expect(isProtected(path)).toBe(true)
-    for (const path of ["/pm", "/hire", "/knowledge", "/agentes", "/code-review", "/login", "/escrowsx", "/"]) expect(isProtected(path)).toBe(false)
+    for (const path of ["/pm", "/hire", "/knowledge", "/agents", "/code-review", "/login", "/escrowsx", "/"]) expect(isProtected(path)).toBe(false)
   })
 
   test("the login link keeps the path and query, never a URL", () => {
-    expect(loginRedirect(new URL("http://localhost:3002/hire?x=1"))).toBe("/login?volver=%2Fhire%3Fx%3D1")
+    expect(loginRedirect(new URL("http://localhost:3002/hire?x=1"))).toBe("/login?returnTo=%2Fhire%3Fx%3D1")
   })
 
   test("requireAppSession: expired, unregistered and fine", async () => {
     expect(await requireAppSession(jar({}))).toEqual({ ok: false, redirect: "/login" })
     expect(await requireAppSession(jar({ [SESSION_COOKIE]: mint(Math.floor(Date.now() / 1000) - 10) }))).toEqual({
       ok: false,
-      redirect: "/login?motivo=vencida",
+      redirect: "/login?reason=expired",
     })
 
     const fetcher = vi.fn()

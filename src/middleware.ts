@@ -11,7 +11,7 @@
  * sign-in page instead of a screen that cannot load.
  *
  * What it buys is the one thing a page cannot do as cheaply: it knows which
- * URL was asked for, so it can carry it in `?volver=` and put the person back
+ * URL was asked for, so it can carry it in `?returnTo=` and put the person back
  * where they were going.
  *
  * Before both, a page load renews the session when its access token is gone
@@ -30,12 +30,12 @@ import { MAINNET } from "@/lib/mainnet/config"
 /**
  * Only the application's own screens.
  *
- * `/login`, `/register` and `/entrar` stay open, and that is what keeps this
+ * `/login` and `/register` stay open, and that is what keeps this
  * from eating its own exit: a visitor with no session sent to a sign-in page
  * that is itself behind the wall would loop forever. The same goes for
  * `/api` — the routes that *create* the session cannot require one.
  *
- * `/agentes` is open too, on purpose: the catalogue is public (issue #2). The
+ * `/agents` is open too, on purpose: the catalogue is public (issue #2). The
  * landing says browsing is free, so the wall goes up at the screens that
  * spend money, not at the list of what there is to buy. The screens that run
  * agents (`/pm`, `/hire`, `/debate`, `/deploy`, `/knowledge`) and `/code-review`
@@ -51,7 +51,7 @@ export function isProtected(pathname: string): boolean {
 
 /** Where to send a visitor with no session; only a path, never a URL. */
 export function loginRedirect(url: URL): string {
-  const target = new URLSearchParams({ volver: `${url.pathname}${url.search}` })
+  const target = new URLSearchParams({ returnTo: `${url.pathname}${url.search}` })
   return `/login?${target.toString()}`
 }
 
@@ -89,7 +89,7 @@ function contentSecurityPolicy(): string {
 
 export const onRequest = defineMiddleware(async (context, next) => {
   if (isPageLoad(context.request, context.url.pathname)) await renewSession(context.cookies)
-  if(testnetPreview && !(realAgents && context.url.pathname.startsWith("/api/agents-bridge/")) && !["/agentes","/explore","/hire","/escrows","/verify","/dashboard","/api/testnet-example"].includes(context.url.pathname))return context.redirect("/dashboard",307)
+  if(testnetPreview && !(realAgents && context.url.pathname.startsWith("/api/agents-bridge/")) && !["/agents","/explore","/hire","/escrows","/verify","/dashboard","/api/testnet-example"].includes(context.url.pathname))return context.redirect("/dashboard",307)
   if (!testnetPreview && isProtected(context.url.pathname) && !context.cookies.get(SESSION_COOKIE)?.value) {
     return context.redirect(loginRedirect(context.url), 307)
   }

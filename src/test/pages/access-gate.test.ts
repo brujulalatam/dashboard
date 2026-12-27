@@ -121,7 +121,7 @@ describe.each(Object.keys(PAYING))("%s, approved", (path) => {
   test("without a wallet: to the wallet sign-in and back", async () => {
     const { response } = await open(`${path}?agent=x`, GITHUB)
     expect(response.status).toBe(307)
-    expect(response.headers.get("location")).toBe(`/login?volver=${encodeURIComponent(`${path}?agent=x`)}`)
+    expect(response.headers.get("location")).toBe(`/login?returnTo=${encodeURIComponent(`${path}?agent=x`)}`)
   })
 
   test("with a wallet: links it to the person and opens", async () => {

@@ -21,12 +21,12 @@ describe("site metadata", () => {
   })
 
   test("the description speaks plainly about agents and payment", () => {
-    expect(SITE_METADATA.description.toLowerCase()).toMatch(/agentes|pago/)
+    expect(SITE_METADATA.description.toLowerCase()).toMatch(/agents|pago/)
   })
 
   test("canonical links point at the dashboard's own address", () => {
     expect(SITE_METADATA.metadataBase).toMatch(/^https?:\/\//)
-    expect(absolute("/agentes")).toBe(`${SITE_METADATA.metadataBase}/agentes`)
+    expect(absolute("/agents")).toBe(`${SITE_METADATA.metadataBase}/agents`)
   })
 
   test("OpenGraph and Twitter blocks exist", () => {
@@ -36,7 +36,7 @@ describe("site metadata", () => {
 
   test("robots allow indexing of the public screens", () => {
     expect(SITE_METADATA.robots).toEqual({ index: true, follow: true })
-    expect(PUBLIC_PAGES.map((page) => page.path)).toContain("/agentes")
+    expect(PUBLIC_PAGES.map((page) => page.path)).toContain("/agents")
   })
 
   test("no leftover 'mcp-meta' branding", () => {
