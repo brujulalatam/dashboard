@@ -134,6 +134,7 @@ runtime. Defaults are production's (see `src/lib/env.ts`); `.env.example` lists 
 | `PUBLIC_APP_URL` | build | This app's address (canonical links, origin check). Default `https://app.agentbrujula.com` |
 | `PUBLIC_STELLAR_NETWORK` | build | `TESTNET` (default) or `PUBLIC` |
 | `PUBLIC_HORIZON_URL` | build | Optional Horizon URL |
+| `PUBLIC_PAYMENT_PROVIDER` | build | Who holds the money of a job: `trustless-work` (default) or `brujula`, the previous escrow |
 | `PUBLIC_COSMOS_APP_ID`, `PUBLIC_COSMOS_API`, `PUBLIC_COSMOS_ENV` | build | Social sign-in through Cosmos Pay (optional) |
 | `API_INTERNAL_URL` | runtime | Where the server calls the orchestrator (profile, PM, code review). Default `PUBLIC_MARKETPLACE_URL` |
 | `SESSION_TOKEN_SECRET` | runtime | The API's session secret (≥ 32 chars); verifies the wallet session cookie |
@@ -153,6 +154,14 @@ Renamed from the Next app: `NEXT_PUBLIC_API_URL` (mcp-meta) is `PUBLIC_MCP_META_
   sign-in of code review and an approved account (`src/lib/access-gate.ts`). `/pm` needs nothing else. The rest
   also need a wallet, to pay: the server links it to the person (`POST /api/access/wallet`), and the API refuses
   wallets of anyone who is not approved.
+- **Payments.** Trustless Work holds the money of every job, in one contract per payment. The API
+  (`/api/payments`, Contract A3 in the backend's `docs/ARCHITECTURE.md`) builds each transaction, and the client signs
+  all four: create, deposit, approve and release. Before opening the wallet, `src/lib/payments/envelope.ts` checks
+  that the transaction does exactly the agreed step and nothing else; keep that check strict.
+  `src/screens/payments/` has hiring (`/hire`), the client's payments (`/escrows`) and the admins' disputes
+  (`/disputes`), and `/verify` compares a delivery with the payment's own contract. Test USDC is Circle's, swapped
+  from test XLM on Stellar's exchange. The screens of the previous escrow are kept: build with
+  `PUBLIC_PAYMENT_PROVIDER=brujula` to go back to them. The local demo and the testnet lab always use those.
 - **Staying signed in.** The sign-in's refresh token goes in the httpOnly `brujula_refresh` cookie. When the
   hour-long token is gone or about to end, a page load (the middleware), `GET /api/session`, the proxies and
   `POST /api/session/refresh` renew both through the API (`src/lib/session-renewal.ts`), so moving between

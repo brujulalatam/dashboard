@@ -120,7 +120,8 @@ vi.mock("@/lib/stellar-env", () => ({
   EXPLORER_BASE: "https://stellar.expert/explorer/testnet",
 }));
 
-import HirePage, { humaniseEventMessage, humaniseResultMarkdown } from "@/screens/hire";
+import HirePage, { humaniseEventMessage } from "@/screens/hire";
+import { humaniseResultMarkdown } from "@/lib/result-text";
 
 // ─────────────────────────────────────────────────────────────────────────
 // Welcome banner — first visit after connecting shows a small banner. It

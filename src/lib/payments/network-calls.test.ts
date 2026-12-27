@@ -1,0 +1,147 @@
+/** The payments library against what Stellar and the API really answer. */
+
+import { Address, Keypair, TransactionBuilder, xdr, type Transaction } from "stellar-sdk-17"
+import { PaymentError, runAgent } from "@/lib/payments/api"
+import { readContract } from "@/lib/payments/contract"
+import { PASSPHRASE, USDC_ISSUER } from "@/lib/payments/network"
+import { getTestUsdc, readFunds } from "@/lib/payments/usdc"
+import type { WorkEvent } from "@/lib/payments/types"
+import { CLIENT, CONTRACT, escrowScVal, payment, paymentAt, signedWith } from "@/test/payment-fixtures"
+
+const wallet = vi.hoisted(() => ({ signTransaction: vi.fn() }))
+vi.mock("@/lib/wallet", () => wallet)
+vi.mock("@/lib/wallet-auth", () => ({ walletAuthFetch: (url: string, init: RequestInit) => fetch(url, init) }))
+
+const network = vi.fn<(url: string, init?: RequestInit) => Response | Promise<Response>>()
+beforeEach(() => {
+  network.mockReset()
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
+    network(input instanceof Request ? input.url : String(input), init))
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe("a payment's contract", () => {
+  const hash = "ab".repeat(32)
+  /** What `getLedgerEntries` returns for the contract's `Escrow` entry. */
+  function ledger(value: xdr.ScVal | null) {
+    const contract = new Address(CONTRACT).toScAddress()
+    const key = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Escrow")])
+    const durability = xdr.ContractDataDurability.persistent
+    const entries = value === null ? [] : [{
+      key: xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract, key, durability })).toXDR("base64"),
+      xdr: xdr.LedgerEntryData.contractData(
+        new xdr.ContractDataEntry({ ext: xdr.ExtensionPoint.v0(), contract, key, durability, val: value }),
+      ).toXDR("base64"),
+      lastModifiedLedgerSeq: 1,
+    }]
+    network.mockImplementation((_, init) =>
+      Response.json({ jsonrpc: "2.0", id: JSON.parse(String(init?.body ?? "{}")).id ?? 1, result: { latestLedger: 2, entries } }))
+  }
+
+  it("gives the payment, the evidence and who can write it", async () => {
+    ledger(escrowScVal(payment(), hash))
+    expect(await readContract(CONTRACT)).toEqual({
+      payment: payment().id,
+      evidence: hash,
+      provider: payment().roles.service_provider,
+    })
+  })
+
+  it("has no evidence before the delivery", async () => {
+    ledger(escrowScVal(payment()))
+    expect((await readContract(CONTRACT))?.evidence).toBeNull()
+  })
+
+  it("is null when there is none, or it is some other contract", async () => {
+    ledger(null)
+    expect(await readContract(CONTRACT)).toBeNull()
+    ledger(xdr.ScVal.scvMap([]))
+    expect(await readContract(CONTRACT)).toBeNull()
+  })
+
+  it("does not take an RPC that fails for a missing contract", async () => {
+    network.mockImplementation(() => new Response("down", { status: 503 }))
+    await expect(readContract(CONTRACT)).rejects.toBeDefined()
+  })
+})
+
+describe("USDC", () => {
+  const usdc = (balance: string, issuer = USDC_ISSUER) =>
+    ({ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer, balance })
+  const account = (...balances: object[]) => Response.json({ sequence: "41", balances })
+
+  it("counts only Circle's", async () => {
+    const fake = Keypair.random().publicKey()
+    network.mockResolvedValueOnce(account(usdc("900.0000000", fake), usdc("1.5000000")))
+    expect(await readFunds(CLIENT.publicKey())).toEqual({ active: true, trustline: true, usdc: 15_000_000n })
+    network.mockResolvedValueOnce(new Response("", { status: 404 }))
+    expect(await readFunds(CLIENT.publicKey())).toEqual({ active: false, trustline: false, usdc: 0n })
+  })
+
+  it("comes from a swap of test XLM that a new wallet signs once, at the best price and with a ceiling", async () => {
+    wallet.signTransaction.mockImplementation(async (text: string) => signedWith(CLIENT, text))
+    let created = false
+    let sent = ""
+    network.mockImplementation((url, init) => {
+      if (url.startsWith("https://friendbot.stellar.org/")) {
+        created = true
+        return Response.json({})
+      }
+      if (url.includes("/paths/strict-receive")) {
+        return Response.json({ _embedded: { records: [{ source_amount: "9.0000000", path: [] }, { source_amount: "1.5000000", path: [] }] } })
+      }
+      if (url.endsWith("/transactions")) {
+        sent = (init!.body as URLSearchParams).get("tx")!
+        return Response.json({ successful: true })
+      }
+      return created ? account() : new Response("", { status: 404 })
+    })
+    await getTestUsdc(CLIENT.publicKey(), 50_000_000n)
+
+    expect(wallet.signTransaction).toHaveBeenCalledTimes(1)
+    const { operations } = TransactionBuilder.fromXDR(sent, PASSPHRASE) as Transaction
+    expect(operations.map((operation) => operation.type)).toEqual(["changeTrust", "pathPaymentStrictReceive"])
+    expect(operations[1]).toMatchObject({ destination: CLIENT.publicKey(), destAmount: "5.0000000", sendMax: "1.9000000" })
+  })
+
+  it("says so when nobody sells", async () => {
+    network.mockImplementation((url) => (url.includes("/paths/") ? Response.json({ _embedded: { records: [] } }) : account()))
+    await expect(getTestUsdc(CLIENT.publicKey(), 1n)).rejects.toMatchObject({ code: "no_test_usdc" })
+  })
+})
+
+describe("the agent's run", () => {
+  const stream = (...chunks: string[]) =>
+    new Response(new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk))
+        controller.close()
+      },
+    }))
+  const events: WorkEvent[] = []
+  beforeEach(() => void (events.length = 0))
+  const run = () => runAgent("pay-1", (event) => events.push(event))
+
+  it("reads events however the network cuts them", async () => {
+    const done = JSON.stringify({ type: "complete", message: "", data: paymentAt("delivered") })
+    network.mockResolvedValue(stream(': ping\n\ndata: {"type":"log","message":"a","da', 'ta":{"stage":"working"}}\n\nda', `ta: ${done}\n\n`))
+    expect((await run())?.status).toBe("delivered")
+    expect(events).toEqual([{ type: "log", message: "a", data: { stage: "working" } }])
+  })
+
+  it("is null when the stream is cut before the end, because the server goes on", async () => {
+    network.mockResolvedValue(stream('data: {"type":"log","message":"a"}\n\n'))
+    expect(await run()).toBeNull()
+  })
+
+  it("keeps the API's code when it refuses, whatever the shape", async () => {
+    network.mockResolvedValueOnce(Response.json({ detail: { code: "wrong_state", message: "x" } }, { status: 409 }))
+    await expect(run()).rejects.toMatchObject({ code: "wrong_state", status: 409 })
+    network.mockResolvedValueOnce(Response.json({ detail: "slow down" }, { status: 429 }))
+    await expect(run()).rejects.toMatchObject({ code: "rate_limited" })
+    network.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    const failure = await run().catch((error) => error)
+    expect(failure).toBeInstanceOf(PaymentError)
+    expect(failure.code).toBe("offline")
+  })
+})

@@ -5,6 +5,10 @@ import DebateIsland from "@/islands/debate"
 import { requirePayingAccess } from "@/lib/access-gate"
 import { optionalAppSession } from "@/lib/app-session"
 import { pageProps } from "@/lib/page"
+import { trustlessWork } from "@/lib/payments/provider"
+
+// The debate is hired like any other agent. This screen pays with Brújula's previous escrow.
+if (trustlessWork) return Astro.redirect("/hire?agent=adr-debate", 307)
 
 const gate = await requirePayingAccess(Astro.cookies, Astro.url)
 if ("redirect" in gate) return Astro.redirect(gate.redirect, 307)

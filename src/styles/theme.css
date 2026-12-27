@@ -109,6 +109,13 @@
 .status-Refunded { background: light-dark(#fff2df, #3a2a12); color: light-dark(#86501b, #f1c27f); }
 .status-Released,
 .status-Resolved { background: light-dark(#e6f6ee, #0f3229); color: light-dark(#126245, #7ddbb1); }
+.payment-track li[aria-current],
+.hire-agent:has(input:checked) { border-color: light-dark(#627ece, #8ea8f2); }
+.payment-error { border-left-color: light-dark(#c0434b, #ff9096); }
+.payment-choices input,
+.hire-agent input { accent-color: light-dark(#273e83, #b2c5ff); }
+.payment-row:hover,
+.hire-agent:hover { border-color: light-dark(#bcc9e6, #4c5f9c); }
 }
 
 /* ── Long-form text ─────────────────────────────────────────────────────

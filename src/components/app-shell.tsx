@@ -23,7 +23,8 @@ import { TestnetWallet } from "@/components/testnet-wallet"
 import { localDemo, testnetPreview } from "@/lib/local-demo"
 import { getProfile, signOut } from "@/lib/account"
 import { prepareWallet } from "@/lib/marketplace"
-import { isFresh, readCachedBalance, writeCachedBalance } from "@/lib/balance-cache"
+import { trustlessWork } from "@/lib/payments/provider"
+import { isFresh, onBalanceChange, readCachedBalance, writeCachedBalance } from "@/lib/balance-cache"
 import { useAdminPending } from "@/lib/use-admin-access"
 import { useI18n, type Key } from "@/lib/i18n"
 import { EXPLORER_URL, NETWORK_LABEL, landingUrl } from "@/lib/env"
@@ -44,6 +45,7 @@ const SECTIONS: Section[] = [
 
 /** Only in an admin's menu. */
 const ACCESS: Section = { href: "/code-review/access", key: "cr.access.title", icon: "user" }
+const DISPUTES: Section = { href: "/disputes", key: "disputes.title", icon: "scale" }
 
 /** The section a path belongs to: the screen itself or anything under it. */
 export function isSectionActive(href: string, pathname: string): boolean {
@@ -75,13 +77,20 @@ export function AppShell({ address, children }: { address: string | null; childr
   // The registry has its own wallet and always uses the public Stellar network.
   const mainnet = isSectionActive("/mainnet", pathname)
   // Entered with GitHub and free of charge: nothing here asks a visitor for a wallet.
-  const noWallet = mainnet || isSectionActive("/pm", pathname) || isSectionActive("/code-review", pathname)
+  const noWallet = mainnet || ["/pm", "/code-review", DISPUTES.href].some((href) => isSectionActive(href, pathname))
   const router = useRouter()
   const pending = useAdminPending()
-  const sections = pending === null || testnetPreview ? baseSections : [...baseSections, { ...ACCESS, count: pending }]
+  const sections = pending === null || testnetPreview ? baseSections : [
+    ...baseSections,
+    ...(trustlessWork ? [DISPUTES] : []),
+    { ...ACCESS, count: pending },
+  ]
   const [name, setName] = useState("")
   // null = not asked yet, "" = the lookup failed, else the figure.
   const [balance, setBalance] = useState<string | null>(null)
+  /** Counts the payments made on this screen, to read the balance again after each. */
+  const [moved, setMoved] = useState(0)
+  useEffect(() => onBalanceChange(() => setMoved((n) => n + 1)), [])
   const [copied, setCopied] = useState(false)
 
   // The profile is for the avatar and the greeting only, so a failure here
@@ -123,9 +132,11 @@ export function AppShell({ address, children }: { address: string | null; childr
     const cached = readCachedBalance(address)
     if (cached) setBalance(cached.value)
     if (isFresh(cached)) return
-    prepareWallet(address)
-      .then((r) => {
-        const value = r.usdc_balance_display ?? "0"
+    const ask = trustlessWork
+      ? import("@/lib/payments/usdc").then(({ readUsdcBalance }) => readUsdcBalance(address))
+      : prepareWallet(address).then((r) => r.usdc_balance_display ?? "0")
+    ask
+      .then((value) => {
         writeCachedBalance(address, value)
         if (!cancelled) setBalance(value)
       })
@@ -133,7 +144,7 @@ export function AppShell({ address, children }: { address: string | null; childr
     return () => {
       cancelled = true
     }
-  }, [address, pathname, mainnet])
+  }, [address, pathname, mainnet, moved])
 
   async function copyAddress() {
     if (!address) return
@@ -147,7 +158,7 @@ export function AppShell({ address, children }: { address: string | null; childr
     window.setTimeout(() => setCopied(false), 1500)
   }
 
-  const current = [...SECTIONS, ACCESS].find((s) => isSectionActive(s.href, pathname))
+  const current = [...SECTIONS, DISPUTES, ACCESS].find((s) => isSectionActive(s.href, pathname))
   const short = address ? `${address.slice(0, 4)}…${address.slice(-4)}` : ""
   const initial = (name || address || "?").trim().charAt(0).toUpperCase()
 

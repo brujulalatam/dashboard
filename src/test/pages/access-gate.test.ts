@@ -5,6 +5,7 @@
 import { createHmac } from "node:crypto"
 import DebatePage from "@/pages/debate.astro"
 import DeployPage from "@/pages/deploy.astro"
+import DisputesPage from "@/pages/disputes.astro"
 import HirePage from "@/pages/hire.astro"
 import KnowledgePage from "@/pages/knowledge.astro"
 import PmPage from "@/pages/pm.astro"
@@ -14,11 +15,16 @@ import { SESSION_COOKIE } from "@/lib/session"
 import { astroContainer, dashboardRequest, setCookies } from "@/test/astro-container"
 import { USER } from "@/test/code-review-fixtures"
 
+/** Off, `/debate` is the screen of the previous escrow, which has to stay as closed as the others. */
+const provider = vi.hoisted(() => ({ trustlessWork: false }))
+vi.mock("@/lib/payments/provider", () => provider)
+
 const SECRET = "s".repeat(40)
 const WALLET = "GTESTWALLET234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABC"
 const GITHUB = { [CODE_REVIEW_COOKIE]: "github-session" }
 const PAYING = { "/hire": HirePage, "/debate": DebatePage, "/deploy": DeployPage, "/knowledge": KnowledgePage }
 const SCREENS = { "/pm": PmPage, ...PAYING }
+const PAGES = { ...SCREENS, "/disputes": DisputesPage }
 
 const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url")
 const head = `${part({ alg: "HS256", typ: "JWT" })}.${part({ sub: WALLET, exp: Math.floor(Date.now() / 1000) + 3600 })}`
@@ -31,6 +37,7 @@ let calls: { url: string; init: RequestInit }[]
 const standing = (status: string) => () => Response.json({ user: USER, access: { status, admin: false, pending: 0 } })
 
 beforeEach(() => {
+  provider.trustlessWork = false
   vi.stubEnv("SESSION_TOKEN_SECRET", SECRET)
   vi.stubEnv("API_INTERNAL_URL", "http://api.internal")
   me = standing("approved")
@@ -49,7 +56,7 @@ afterEach(() => {
 
 async function open(path: string, cookies: Record<string, string> = {}) {
   const container = await astroContainer()
-  const response = await container.renderToResponse(SCREENS[path.split("?")[0] as keyof typeof SCREENS] as never, {
+  const response = await container.renderToResponse(PAGES[path.split("?")[0] as keyof typeof PAGES] as never, {
     request: dashboardRequest(path, { cookies }),
     partial: false,
   })
@@ -89,6 +96,25 @@ test("/pm opens for an approved person without a wallet, and asks for none", asy
   expect(html).not.toContain(es["access.signInTitle"])
   expect(html).not.toContain(es["shell.guestConnect"])
   expect(calls).toHaveLength(1)
+})
+
+describe("with Trustless Work", () => {
+  beforeEach(() => {
+    provider.trustlessWork = true
+  })
+
+  test("/debate goes to hire that agent, where the gate is", async () => {
+    const { response } = await open("/debate", GITHUB)
+    expect(response.status).toBe(307)
+    expect(response.headers.get("location")).toBe("/hire?agent=adr-debate")
+    expect((await open("/hire?agent=adr-debate")).html).toContain(es["access.signInTitle"])
+  })
+
+  test("/disputes asks a visitor for the GitHub sign-in and stays out of search engines", async () => {
+    const { html } = await open("/disputes")
+    expect(html).toContain(es["access.signInTitle"])
+    expect(html).toMatch(/<meta name="robots" content="noindex/)
+  })
 })
 
 describe.each(Object.keys(PAYING))("%s, approved", (path) => {

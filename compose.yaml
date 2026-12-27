@@ -13,6 +13,7 @@ services:
         PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://app.agentbrujula.com}
         PUBLIC_STELLAR_NETWORK: ${PUBLIC_STELLAR_NETWORK:-TESTNET}
         PUBLIC_HORIZON_URL: ${PUBLIC_HORIZON_URL:-https://horizon-testnet.stellar.org}
+        PUBLIC_PAYMENT_PROVIDER: ${PUBLIC_PAYMENT_PROVIDER:-trustless-work}
         PUBLIC_COSMOS_APP_ID: ${PUBLIC_COSMOS_APP_ID:-}
         PUBLIC_COSMOS_API: ${PUBLIC_COSMOS_API:-https://api.cosmospay.lat/cosmos-api}
         PUBLIC_COSMOS_ENV: ${PUBLIC_COSMOS_ENV:-prod}

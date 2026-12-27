@@ -11,6 +11,7 @@ const DISALLOW = [
   "/hire",
   "/pm",
   "/escrows",
+  "/disputes",
   "/verify",
   "/explore",
   "/knowledge",

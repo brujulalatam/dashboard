@@ -7,7 +7,8 @@
  * balance and a sign-out button.
  */
 
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { forgetCachedBalance } from "@/lib/balance-cache";
 import { es } from "@/lib/i18n/es";
 import { USER } from "@/test/code-review-fixtures";
 
@@ -25,6 +26,9 @@ vi.mock("@/lib/marketplace", () => ({
   prepareWallet: vi.fn().mockResolvedValue({ usdc_balance_display: "5" }),
 }));
 
+const funds = vi.hoisted(() => ({ readUsdcBalance: vi.fn() }));
+vi.mock("@/lib/payments/usdc", () => funds);
+
 vi.mock("@/components/escrow-bar", () => ({
   EscrowBar: () => null,
 }));
@@ -34,7 +38,10 @@ import { AppShell } from "@/components/app-shell";
 import { getProfile } from "@/lib/account";
 import { prepareWallet } from "@/lib/marketplace";
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  funds.readUsdcBalance.mockResolvedValue("5");
+});
 
 describe("AppShell", () => {
   test.each([null, "GACCOUNT"])("isolates the Mainnet registry from the marketplace session (%s)", address => {
@@ -67,20 +74,26 @@ describe("AppShell", () => {
     expect(screen.queryByText(es["shell.guestTitle"])).not.toBeInTheDocument();
     expect(screen.getByText(es["auth.signOut"], { exact: false })).toBeInTheDocument();
     expect(getProfile).toHaveBeenCalled();
-    expect(prepareWallet).toHaveBeenCalled();
   });
 
-  test("the balance is asked for once per while, not on every screen", async () => {
+  test("the balance is read from Stellar once per while, not on every screen, and never minted", async () => {
     const address = "GBALANCE234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJ";
     localStorage.clear();
     const first = render(<AppShell address={address}><p>x</p></AppShell>);
     await vi.waitFor(() => expect(localStorage.length).toBeGreaterThan(0));
     first.unmount();
-    vi.mocked(prepareWallet).mockClear();
+    expect(funds.readUsdcBalance).toHaveBeenCalledWith(address);
+    funds.readUsdcBalance.mockClear();
 
     render(<AppShell address={address}><p>y</p></AppShell>);
+    expect(funds.readUsdcBalance).not.toHaveBeenCalled();
     expect(prepareWallet).not.toHaveBeenCalled();
     expect(await screen.findByText("5", { exact: false })).toBeInTheDocument();
+
+    // A payment on this screen moves it.
+    funds.readUsdcBalance.mockResolvedValue("4.5");
+    act(() => forgetCachedBalance(address));
+    expect(await screen.findByText("4.5")).toBeInTheDocument();
     localStorage.clear();
   });
 

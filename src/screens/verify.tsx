@@ -3,9 +3,25 @@ import { useI18n, type Key } from "@/lib/i18n"
 import { useSearchParams } from "@/lib/navigation"
 import { EXPLORER_URL } from "@/lib/env"
 import { localDemo, testnetPreview,realAgents } from "@/lib/local-demo"
-import { contract, configured, readEvidence } from "@/lib/evidence-rpc"
-import { parseEvidence, inspectEvidence, decodeZip, type Evidence, type PackageData } from "@/lib/evidence"
+import { contract, configured as escrowConfigured, readEvidence } from "@/lib/evidence-rpc"
+import { canonical, parseEvidence, inspectEvidence, decodeZip, type Evidence, type PackageData } from "@/lib/evidence"
+import { readPaymentEvidence } from "@/lib/payments/api"
+import { readContract } from "@/lib/payments/contract"
+import { NETWORK } from "@/lib/payments/network"
+import { trustlessWork } from "@/lib/payments/provider"
 import { EvidenceFiles } from "@/components/evidence-files"
+
+/** Payments held by Trustless Work have a contract each, and it is named in their evidence. */
+const configured = escrowConfigured || trustlessWork
+const isPayment = (id: string) => trustlessWork && /^pay-[0-9a-f]{24}$/.test(id)
+
+/** The evidence of a payment, against its own contract. */
+async function readPaymentRecord(d: Evidence) {
+  const record = await readContract(d.escrow_contract)
+  if (!record) return []
+  if (record.payment !== d.task_id || record.provider !== d.agent.delivery_key) return null
+  return [{ handle: d.agent.handle, hash: record.evidence }]
+}
 
 type Result = { signature?: string | null; d: Evidence; check: Awaited<ReturnType<typeof inspectEvidence>> }
 type Files = { json: string; zip?: Uint8Array<ArrayBuffer> }
@@ -89,7 +105,7 @@ function Comparison({ d, check, signature }: Result) {
 export default function VerifyPage() {
   const { t } = useI18n()
   const params = useSearchParams()
-  const [task, setTask] = useState(params.get("task_id") ?? "")
+  const [task, setTask] = useState(params.get("payment") ?? params.get("task_id") ?? "")
   const [agent, setAgent] = useState(params.get("handle") ?? "")
   const [files, setFiles] = useState<Files>({ json: "" })
   const [error, setError] = useState<Key>()
@@ -121,17 +137,30 @@ export default function VerifyPage() {
     clear()
     setBusy(true)
     try {
-      const d = input.json ? parseEvidence(input.json) : undefined
+      let d = input.json ? parseEvidence(input.json) : undefined
       if (input.zip && !d) return setError("proof.invalid")
+      if (!d && isPayment(id)) {
+        const found = await readPaymentEvidence(id, AbortSignal.timeout(20000)).catch((e) => (e?.code === "not_found" ? undefined : null))
+        if (found === null) return setError("proof.unavailable")
+        if (!found) return setError("proof.unknown")
+        const json = canonical(found.document)
+        d = parseEvidence(json)
+        setFiles({ json })
+        setAgent(d.agent.handle)
+      }
+      const ofPayment = d !== undefined && isPayment(d.task_id)
       if (
         d &&
-        (d.network !== "testnet" ||
-          d.escrow_contract !== contract ||
+        (d.network !== (ofPayment ? NETWORK : "testnet") ||
+          (!ofPayment && d.escrow_contract !== contract) ||
           d.task_id !== id ||
           (handle && handle !== d.agent.handle))
       )
         return setError("proof.wrong")
-      const rows = await readEvidence(id, AbortSignal.timeout(12000)).catch(() => null)
+      const rows = await (ofPayment ? readPaymentRecord(d!) : readEvidence(id, AbortSignal.timeout(12000))).catch(
+        () => undefined,
+      )
+      if (rows === null) return setError("proof.wrong")
       if (!rows) return setError("proof.unavailable")
       const selected = handle || d?.agent.handle
       const matches = rows.filter((r) => !selected || r.handle === selected)
@@ -140,7 +169,8 @@ export default function VerifyPage() {
       if (d && matches[0].hash) {
         const check = await inspectEvidence(d, matches[0].hash, input.zip)
         let signature
-        if (!localDemo && check.documentMatches) {
+        // On Trustless Work's contract only the delivery key can write the hash: no signature to look for.
+        if (!localDemo && !ofPayment && check.documentMatches) {
           const { checkSubmission } = await import("@/lib/submit-signature")
           signature = await checkSubmission(d, matches[0].hash, AbortSignal.timeout(15000)).catch(() => null)
         }
@@ -252,7 +282,7 @@ export default function VerifyPage() {
   return (
     <div className="page proof-page">
       <section className="workspace-banner is-dark">
-        <div className="section-label">{t("verify.kicker")} · Escrow V2</div>
+        <div className="section-label">{t("verify.kicker")} · {trustlessWork ? "Trustless Work" : "Escrow V2"}</div>
         <h1 className="t-hero">{t("verify.title")}</h1>
         <p className="t-intro">{t("proof.intro")}</p>
       </section>
@@ -273,14 +303,16 @@ export default function VerifyPage() {
           </div>
         </section>
       ) : (
-        <a
-          className="market-link"
-          href={EXPLORER_URL + "/contract/" + contract}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Testnet · {contract} ↗
-        </a>
+        !trustlessWork && (
+          <a
+            className="market-link"
+            href={EXPLORER_URL + "/contract/" + contract}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Testnet · {contract} ↗
+          </a>
+        )
       )}
       <form
         onSubmit={(e) => {
@@ -289,7 +321,7 @@ export default function VerifyPage() {
         }}
       >
         <fieldset disabled={!ready || busy || !configured} className="card market-detail">
-          <p>{t("proof.hint")}</p>
+          <p>{t(trustlessWork ? "proof.hintPayment" : "proof.hint")}</p>
           <div className="pay-cols">
             <label>
               {t("verify.taskId")}
@@ -366,6 +398,16 @@ export default function VerifyPage() {
               <code>{r.hash ?? t("proof.pending")}</code>
             </div>
           ))}
+          {result && isPayment(result.d.task_id) && (
+            <a
+              className="market-link"
+              href={EXPLORER_URL + "/contract/" + result.d.escrow_contract}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t("payment.proof.contract")} · {result.d.escrow_contract} ↗
+            </a>
+          )}
           {result && <Comparison {...result} />}
         </section>
       )}
