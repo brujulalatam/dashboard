@@ -78,6 +78,19 @@ export interface Hire {
 export const submitDeposit = (signedXdr: string, agent: string, task: string) =>
   asWallet<Hire>(url("/hires/submissions"), { method: "POST", body: { signed_xdr: signedXdr, agent, task } })
 
+const ASK_AGAIN_MS = 3_000
+
+/** The connection was cut, but the server goes on with the work: ask until it ends, or its time is over. */
+async function waitForHire(taskId: string): Promise<void> {
+  for (;;) {
+    const hire = await asWallet<Hire>(url(`/hires/${encodeURIComponent(taskId)}`), {})
+    if (hire.status === "complete") return
+    if (hire.status === "failed") throw new ApiError(0, "agent_failed", "The agent failed")
+    if (Date.now() / 1000 >= hire.deadline_unix) throw new ApiError(0, "agent_timeout", "The agent took too long")
+    await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS))
+  }
+}
+
 /** Run the agent and follow it until it ends. It fails when the agent does. */
 export async function runHire(taskId: string, onEvent: (event: ApiEvent) => void): Promise<void> {
   const response = await walletAuthFetch(hireUrl(taskId, "execute"), callInit({ method: "POST" }))
@@ -85,7 +98,9 @@ export async function runHire(taskId: string, onEvent: (event: ApiEvent) => void
   for await (const event of readEvents(response)) {
     onEvent(event)
     if (event.type === "error") throw new ApiError(0, event.code ?? "internal_error", event.message, event.data)
+    if (event.type === "complete") return
   }
+  await waitForHire(taskId)
 }
 
 export interface HireSettlement extends Hire {

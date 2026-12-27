@@ -91,6 +91,32 @@ describe("the work", () => {
     expect(asked()).toMatchObject({ call: "POST /api/v2/hires/x402-1/execute", signedIn: true })
   })
 
+  describe("when the connection is cut, goes on in the server", () => {
+    const hire = (status: string, deadline_unix = 4e9) => ok({ task_id: "x402-1", status, deadline_unix })
+    beforeEach(() => {
+      vi.useFakeTimers()
+      network.mockResolvedValueOnce(events({ type: "log" }))
+    })
+    afterEach(() => vi.useRealTimers())
+
+    it("so it waits until it ends", async () => {
+      network.mockResolvedValueOnce(hire("running")).mockResolvedValueOnce(hire("complete"))
+      const working = run()
+      await vi.runAllTimersAsync()
+      await working
+      expect(network).toHaveBeenCalledTimes(3)
+      expect(asked()).toMatchObject({ call: "GET /api/v2/hires/x402-1", signedIn: true })
+    })
+
+    it.each([
+      ["the agent failed", hire("failed"), "agent_failed"],
+      ["its time is over", hire("running", 1), "agent_timeout"],
+    ])("and says when %s", async (_, answer, code) => {
+      network.mockResolvedValueOnce(answer)
+      await expect(run()).rejects.toMatchObject({ code })
+    })
+  })
+
   it("fails when the agent does, and when it cannot start", async () => {
     network.mockResolvedValueOnce(events({ type: "log" }, { type: "error", code: "agent_failed", message: "The agent failed" }))
     await expect(run()).rejects.toMatchObject({ code: "agent_failed" })
