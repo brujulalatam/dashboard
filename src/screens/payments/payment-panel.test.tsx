@@ -103,6 +103,13 @@ describe("hiring", () => {
     expect(api.buildStep.mock.calls.map(([, step]) => step)).toEqual(["deploy", "fund", "fund"])
   })
 
+  it.each(["Your wallet is on Mainnet. Brújula runs on Testnet.", "Switch your wallet to Stellar Testnet"])("says which network to use when the wallet answers %s", async (message) => {
+    wallet.signTransaction.mockRejectedValue(new Error(message))
+    open(paymentAt("deployed"), true)
+    expect(await screen.findByText(es["payment.error.wrong_network"])).toBeInTheDocument()
+    expect(api.submitStep).not.toHaveBeenCalled()
+  })
+
   it("never opens the wallet for a transaction that is not the agreed one", async () => {
     api.buildStep.mockImplementation(async () => ({
       unsigned_xdr: envelopeFor("fund", onLedger, (parts) => (parts.args[2] = scval.i128(900_000_000n))),

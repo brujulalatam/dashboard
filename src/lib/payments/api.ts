@@ -51,12 +51,16 @@ async function answer(response: Response): Promise<Response> {
   return response
 }
 
+/** What `@/lib/wallet` says when the wallet is on the other network: one text to sign in, another to sign. */
+export const isWrongNetwork = (message: string) => /wallet is on (mainnet|testnet)|switch your wallet/i.test(message)
+
 /** The network failed, not the API. */
 function offline(error: unknown): never {
   if (error instanceof PaymentError) throw error
   if (error instanceof DOMException && error.name === "AbortError") throw error
-  // `fetch` rejects with a TypeError when nothing answered; a refused wallet sign-in keeps its own message.
-  throw new PaymentError(error instanceof TypeError ? "offline" : "signed_out", error instanceof Error ? error.message : String(error))
+  const message = error instanceof Error ? error.message : String(error)
+  // `fetch` rejects with a TypeError when nothing answered; the rest is the wallet's sign-in.
+  throw new PaymentError(error instanceof TypeError ? "offline" : isWrongNetwork(message) ? "wrong_network" : "signed_out", message)
 }
 
 async function call<T>(url: string, init: RequestInit = {}): Promise<T> {

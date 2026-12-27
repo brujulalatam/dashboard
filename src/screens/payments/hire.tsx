@@ -143,7 +143,8 @@ function HireForm({
     setError(null)
     try {
       const created = await createPayment(agent.id, task.trim())
-      // The wallet opens right after this: the terms have to be the ones on the button.
+      // The wallet opens right after this: the terms have to be the ones on the button. Who gets paid is checked
+      // before the first signature, against the registry on Stellar (`requireRegisteredAgent`).
       if (created.agent !== agent.id || toUnits(created.amount_usdc) !== toUnits(price)) {
         throw new PaymentError("price_changed", `${created.amount_usdc} USDC for ${created.agent}`)
       }

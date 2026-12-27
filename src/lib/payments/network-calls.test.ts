@@ -215,4 +215,11 @@ describe("the agent's run", () => {
     expect(failure).toBeInstanceOf(PaymentError)
     expect(failure.code).toBe("offline")
   })
+
+  it("tells a wallet on the other network from one that did not sign in", async () => {
+    network.mockRejectedValueOnce(new Error("Switch your wallet to Stellar Testnet"))
+    await expect(run()).rejects.toMatchObject({ code: "wrong_network" })
+    network.mockRejectedValueOnce(new Error("Wallet changed during sign-in"))
+    await expect(run()).rejects.toMatchObject({ code: "signed_out" })
+  })
 })

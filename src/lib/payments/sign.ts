@@ -2,7 +2,7 @@
 
 import type { Transaction } from "stellar-sdk-17"
 import { signTransaction } from "@/lib/wallet"
-import { buildStep, PaymentError, submitStep } from "@/lib/payments/api"
+import { buildStep, isWrongNetwork, PaymentError, submitStep } from "@/lib/payments/api"
 import type { Payment, Step } from "@/lib/payments/types"
 
 export type SignPhase = "preparing" | "signing" | "sending"
@@ -13,7 +13,7 @@ export function walletError(error: unknown): PaymentError {
     error instanceof Error ? error.message
     : error && typeof error === "object" && "message" in error ? String(error.message)
     : String(error)
-  if (/wallet is on (mainnet|testnet)|network/i.test(message)) return new PaymentError("wrong_network", message)
+  if (isWrongNetwork(message) || /network/i.test(message)) return new PaymentError("wrong_network", message)
   if (/reject|cancel|declin|denied|clos/i.test(message)) return new PaymentError("cancelled", message)
   return new PaymentError("wallet", message)
 }
