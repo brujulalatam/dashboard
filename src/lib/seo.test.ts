@@ -21,7 +21,7 @@ describe("site metadata", () => {
   })
 
   test("the description speaks plainly about agents and payment", () => {
-    expect(SITE_METADATA.description.toLowerCase()).toMatch(/agents|pago/)
+    expect(SITE_METADATA.description.toLowerCase()).toMatch(/agentes|pago/)
   })
 
   test("canonical links point at the dashboard's own address", () => {
