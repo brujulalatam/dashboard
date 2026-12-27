@@ -108,6 +108,32 @@ describe("the work", () => {
       expect(asked()).toMatchObject({ call: "GET /api/v2/hires/x402-1", signedIn: true })
     })
 
+    it("also when reading it fails, and the server takes a while to answer again", async () => {
+      const broken = new ReadableStream({ pull: (controller) => controller.error(new TypeError("network error")) })
+      network.mockReset()
+      network
+        .mockResolvedValueOnce(new Response(broken))
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValueOnce(new Response("<html>", { status: 502 }))
+        .mockResolvedValueOnce(hire("complete"))
+      const working = run()
+      await vi.runAllTimersAsync()
+      await working
+      expect(network).toHaveBeenCalledTimes(4)
+    })
+
+    it("but not forever, nor when the API refuses", async () => {
+      network.mockRejectedValue(new TypeError("Failed to fetch"))
+      const working = expect(run()).rejects.toThrow("Failed to fetch")
+      await vi.runAllTimersAsync()
+      await working
+      expect(network).toHaveBeenCalledTimes(22)
+
+      network.mockReset()
+      network.mockResolvedValueOnce(events()).mockResolvedValueOnce(refusal(401, "session_expired"))
+      await expect(run()).rejects.toMatchObject({ code: "session_expired" })
+    })
+
     it.each([
       ["the agent failed", hire("failed"), "agent_failed"],
       ["its time is over", hire("running", 1), "agent_timeout"],

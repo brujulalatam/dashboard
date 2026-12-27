@@ -79,28 +79,49 @@ export const submitDeposit = (signedXdr: string, agent: string, task: string) =>
   asWallet<Hire>(url("/hires/submissions"), { method: "POST", body: { signed_xdr: signedXdr, agent, task } })
 
 const ASK_AGAIN_MS = 3_000
+/** How many times in a row the server may not answer: about a minute, enough for it to restart. */
+const MOST_MISSES = 20
+
+/** What asking again can get past: the network, or a server that is busy or restarting. */
+const passing = (error: unknown) =>
+  error instanceof ApiError ? ["unreachable", "too_many_requests"].includes(error.code) : error instanceof TypeError
 
 /** The connection was cut, but the server goes on with the work: ask until it ends, or its time is over. */
 async function waitForHire(taskId: string): Promise<void> {
+  let misses = 0
   for (;;) {
-    const hire = await asWallet<Hire>(url(`/hires/${encodeURIComponent(taskId)}`), {})
-    if (hire.status === "complete") return
-    if (hire.status === "failed") throw new ApiError(0, "agent_failed", "The agent failed")
-    if (Date.now() / 1000 >= hire.deadline_unix) throw new ApiError(0, "agent_timeout", "The agent took too long")
+    const hire = await asWallet<Hire>(url(`/hires/${encodeURIComponent(taskId)}`), {}).catch((error: unknown) => {
+      misses += 1
+      if (!passing(error) || misses > MOST_MISSES) throw error
+      return null
+    })
+    if (hire) misses = 0
+    if (hire?.status === "complete") return
+    if (hire?.status === "failed") throw new ApiError(0, "agent_failed", "The agent failed")
+    if (hire && Date.now() / 1000 >= hire.deadline_unix) throw new ApiError(0, "agent_timeout", "The agent took too long")
     await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS))
   }
+}
+
+/** True when the agent finished, false when the stream ended before. */
+async function follow(response: Response, onEvent: (event: ApiEvent) => void): Promise<boolean> {
+  for await (const event of readEvents(response)) {
+    onEvent(event)
+    if (event.type === "error") throw new ApiError(0, event.code ?? "internal_error", event.message, event.data)
+    if (event.type === "complete") return true
+  }
+  return false
 }
 
 /** Run the agent and follow it until it ends. It fails when the agent does. */
 export async function runHire(taskId: string, onEvent: (event: ApiEvent) => void): Promise<void> {
   const response = await walletAuthFetch(hireUrl(taskId, "execute"), callInit({ method: "POST" }))
   if (!response.ok) throw await refusalOf(response)
-  for await (const event of readEvents(response)) {
-    onEvent(event)
-    if (event.type === "error") throw new ApiError(0, event.code ?? "internal_error", event.message, event.data)
-    if (event.type === "complete") return
-  }
-  await waitForHire(taskId)
+  const finished = await follow(response, onEvent).catch((error: unknown) => {
+    if (error instanceof ApiError) throw error
+    return false
+  })
+  if (!finished) await waitForHire(taskId)
 }
 
 export interface HireSettlement extends Hire {
