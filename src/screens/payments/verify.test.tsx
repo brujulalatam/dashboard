@@ -15,6 +15,7 @@ vi.mock("@/lib/payments/api", () => api)
 
 import VerifyPage from "@/screens/verify"
 
+const OTHER_CONTRACT = `C${"A".repeat(55)}`
 const p = payment()
 const document_: Evidence = {
   format: "brujula-evidence/1",
@@ -43,6 +44,26 @@ it("checks a payment opened from its link, against the contract and not the API"
   expect(await screen.findByText(es["proof.partial"])).toHaveAttribute("data-match", "true")
   expect(chain.readContract).toHaveBeenCalledWith(CONTRACT)
   expect(screen.getByRole("link", { name: new RegExp(CONTRACT) })).toBeInTheDocument()
+})
+
+it("does not take the contract from a document somebody brings", async () => {
+  nav.search = ""
+  const forged = { ...document_, escrow_contract: OTHER_CONTRACT, verdict: "failed" }
+  // Their own contract says exactly what the document needs.
+  chain.readContract.mockResolvedValue(onChain({ evidence: await sha256(new TextEncoder().encode(canonical(forged))) }))
+  render(<VerifyPage />)
+  await userEvent.upload(screen.getByLabelText(es["proof.json"]), new File([JSON.stringify(forged)], "evidence.json"))
+  await userEvent.click(await screen.findByRole("button", { name: es["proof.run"] }))
+  expect(await screen.findByText(es["proof.wrong"])).toBeInTheDocument()
+  expect(chain.readContract).not.toHaveBeenCalled()
+})
+
+it("checks a document somebody brings when it is the payment's", async () => {
+  nav.search = ""
+  render(<VerifyPage />)
+  await userEvent.upload(screen.getByLabelText(es["proof.json"]), new File([JSON.stringify(document_)], "evidence.json"))
+  await userEvent.click(await screen.findByRole("button", { name: es["proof.run"] }))
+  expect(await screen.findByText(es["proof.partial"])).toHaveAttribute("data-match", "true")
 })
 
 it("does not match when the contract holds another hash", async () => {

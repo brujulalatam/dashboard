@@ -8,7 +8,7 @@ import { es } from "@/lib/i18n/es"
 import { translate, type Key, type Vars } from "@/lib/i18n/translate"
 import { PaymentError } from "@/lib/payments/api"
 import type { Payment, Step, WorkEvent } from "@/lib/payments/types"
-import { CLIENT, envelopeFor, OTHER, PAYMENT_CONFIG, paymentAt, scval, signedWith } from "@/test/payment-fixtures"
+import { CLIENT, CONTRACT, envelopeFor, OTHER, PAYMENT_CONFIG, paymentAt, scval, signedWith } from "@/test/payment-fixtures"
 
 const api = vi.hoisted(() => ({
   buildStep: vi.fn(),
@@ -18,8 +18,10 @@ const api = vi.hoisted(() => ({
   readZip: vi.fn(),
 }))
 const wallet = vi.hoisted(() => ({ signTransaction: vi.fn() }))
+const contract = vi.hoisted(() => ({ requireKnownCode: vi.fn() }))
 vi.mock("@/lib/payments/api", async (original) => ({ ...(await original<object>()), ...api }))
 vi.mock("@/lib/wallet", () => wallet)
+vi.mock("@/lib/payments/contract", () => contract)
 vi.mock("react-markdown", () => ({ default: ({ children }: { children: string }) => <div>{children}</div> }))
 
 import { PaymentPanel } from "@/screens/payments/payment-panel"
@@ -109,6 +111,25 @@ describe("hiring", () => {
     expect(await screen.findByText(es["payment.error.unexpected_transaction"])).toBeInTheDocument()
     expect(wallet.signTransaction).not.toHaveBeenCalled()
     expect(api.submitStep).not.toHaveBeenCalled()
+  })
+
+  it("never deposits in a contract that runs other code", async () => {
+    contract.requireKnownCode.mockRejectedValue(new PaymentError("unexpected_transaction", "unknown code"))
+    open(paymentAt("deployed"), true)
+    expect(await screen.findByText(es["payment.error.unexpected_transaction"])).toBeInTheDocument()
+    expect(contract.requireKnownCode).toHaveBeenCalledWith(CONTRACT)
+    expect(wallet.signTransaction).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["amount", { amount_usdc: "5" }],
+    ["receiver", { roles: { ...paymentAt("deployed").roles, receiver: OTHER.publicKey() } }],
+  ])("asks for no more signatures when the API answers with another %s", async (_, over) => {
+    api.submitStep.mockImplementation(async () => (onLedger = paymentAt("deployed", over)))
+    open(paymentAt("draft"), true)
+    expect(await screen.findByText(es["payment.error.unexpected_transaction"])).toBeInTheDocument()
+    expect(wallet.signTransaction).toHaveBeenCalledTimes(1)
+    expect(api.buildStep.mock.calls.map(([, step]) => step)).toEqual(["deploy"])
   })
 
   it("does not send what another account signed", async () => {

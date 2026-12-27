@@ -11,5 +11,19 @@ export const USDC_ISSUER = IS_MAINNET
   ? "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
   : "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
 
+/**
+ * Trustless Work's contract code, as SHA-256 hashes. Pinned in the build: a list from the API would only say what
+ * the API wants. Empty accepts any on testnet, and refuses every contract on mainnet.
+ */
+export const WASM_HASHES: readonly string[] = (import.meta.env.PUBLIC_TRUSTLESS_WORK_WASM_HASHES ?? "")
+  .split(",")
+  .map((hash) => hash.trim().toLowerCase())
+  .filter(Boolean)
+
+/** The contract that holds the money may run this code. */
+export function isKnownCode(hash: string, known: readonly string[] = WASM_HASHES, mainnet = IS_MAINNET): boolean {
+  return known.length ? known.includes(hash) : !mainnet
+}
+
 /** What `config.network` must say for this build. */
 export const NETWORK = IS_MAINNET ? "public" : "testnet"

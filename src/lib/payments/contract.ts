@@ -1,7 +1,10 @@
-/** A payment's contract, read straight from a Stellar RPC. What the verifier trusts. */
+/** A payment's contract, read straight from a Stellar RPC and not from our API. */
 
 import { IS_MAINNET } from "@/lib/env"
+import { hex } from "@/lib/evidence"
 import { MAINNET } from "@/lib/mainnet/config"
+import { PaymentError } from "@/lib/payments/api"
+import { isKnownCode } from "@/lib/payments/network"
 
 const RPC_URL = IS_MAINNET ? MAINNET.rpcUrl : "https://soroban-testnet.stellar.org"
 
@@ -41,3 +44,30 @@ export async function readContract(id: string): Promise<ContractRecord | null> {
   }
 }
 
+const NODE_LAG_ATTEMPTS = 4
+const NODE_LAG_MS = 1_500
+
+/**
+ * Refuse a contract that does not run Trustless Work's code, before the client deposits in it. The transaction that
+ * created it only says which code it asked for, and the API only says which contract it is.
+ */
+export async function requireKnownCode(id: string): Promise<void> {
+  const { Contract, rpc } = await import("stellar-sdk-17")
+  const server = new rpc.Server(RPC_URL)
+  for (let attempt = 1; ; attempt++) {
+    const { entries } = await server.getLedgerEntries(new Contract(id).getFootprint()).catch((error) => {
+      throw new PaymentError("offline", `Stellar RPC: ${error instanceof Error ? error.message : String(error)}`)
+    })
+    const data = entries[0]?.val
+    if (data?.type === "contractData") {
+      const { val } = data.contractData
+      const executable = val.type === "scvContractInstance" ? val.instance.executable : null
+      const code = executable?.type === "contractExecutableWasm" ? hex(executable.wasmHash.value) : "none"
+      if (isKnownCode(code)) return
+      throw new PaymentError("unexpected_transaction", `The contract ${id} runs unknown code ${code}`)
+    }
+    // Just created: this node may be a ledger behind.
+    if (attempt >= NODE_LAG_ATTEMPTS) throw new PaymentError("offline", `The contract ${id} is not on the ledger yet`)
+    await new Promise((resolve) => setTimeout(resolve, NODE_LAG_MS))
+  }
+}

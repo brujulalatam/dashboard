@@ -613,6 +613,8 @@ export const es = {
   "payment.error.not_configured": "Los pagos no están habilitados en este momento.",
   "payment.error.not_found": "No encontramos ese pago en tu billetera.",
   "payment.error.offline": "No pudimos conectarnos. Revisá tu conexión y probá de nuevo.",
+  "payment.error.price_changed":
+    "El precio de este agente cambió mientras contratabas. No te pedimos ninguna firma. Recargá la página para ver el nuevo.",
   "payment.error.provider_error": "Trustless Work no respondió bien. Probá de nuevo en un momento.",
   "payment.error.rate_limited": "Demasiados intentos seguidos. Esperá un minuto.",
   "payment.error.server": "Algo falló y no sabemos bien qué. Tu pago está como se ve acá.",

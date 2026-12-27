@@ -2,11 +2,11 @@
 
 import { Address, Keypair, TransactionBuilder, xdr, type Transaction } from "stellar-sdk-17"
 import { PaymentError, runAgent } from "@/lib/payments/api"
-import { readContract } from "@/lib/payments/contract"
+import { readContract, requireKnownCode } from "@/lib/payments/contract"
 import { PASSPHRASE, USDC_ISSUER } from "@/lib/payments/network"
 import { getTestUsdc, readFunds } from "@/lib/payments/usdc"
 import type { WorkEvent } from "@/lib/payments/types"
-import { CLIENT, CONTRACT, escrowScVal, payment, paymentAt, signedWith } from "@/test/payment-fixtures"
+import { CLIENT, CONTRACT, escrowScVal, payment, paymentAt, signedWith, WASM_HASH } from "@/test/payment-fixtures"
 
 const wallet = vi.hoisted(() => ({ signTransaction: vi.fn() }))
 vi.mock("@/lib/wallet", () => wallet)
@@ -23,9 +23,8 @@ afterEach(() => vi.unstubAllGlobals())
 describe("a payment's contract", () => {
   const hash = "ab".repeat(32)
   /** What `getLedgerEntries` returns for the contract's `Escrow` entry. */
-  function ledger(value: xdr.ScVal | null) {
+  function ledger(value: xdr.ScVal | null, key: xdr.ScVal = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Escrow")])) {
     const contract = new Address(CONTRACT).toScAddress()
-    const key = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Escrow")])
     const durability = xdr.ContractDataDurability.persistent
     const entries = value === null ? [] : [{
       key: xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract, key, durability })).toXDR("base64"),
@@ -57,6 +56,36 @@ describe("a payment's contract", () => {
     expect(await readContract(CONTRACT)).toBeNull()
     ledger(xdr.ScVal.scvMap([]))
     expect(await readContract(CONTRACT)).toBeNull()
+  })
+
+  const running = (code: Buffer) =>
+    ledger(
+      xdr.ScVal.scvContractInstance(
+        new xdr.ScContractInstance({ executable: xdr.ContractExecutable.contractExecutableWasm(code), storage: null }),
+      ),
+      xdr.ScVal.scvLedgerKeyContractInstance(),
+    )
+
+  it("takes a deposit only while it runs Trustless Work's code", async () => {
+    running(Buffer.from(WASM_HASH, "hex"))
+    await expect(requireKnownCode(CONTRACT)).resolves.toBeUndefined()
+    running(Buffer.alloc(32, 1))
+    await expect(requireKnownCode(CONTRACT)).rejects.toMatchObject({ code: "unexpected_transaction" })
+  })
+
+  it("waits for a node that has not seen it yet, and does not take a silent one for a yes", async () => {
+    vi.useFakeTimers()
+    try {
+      ledger(null)
+      const checked = expect(requireKnownCode(CONTRACT)).rejects.toMatchObject({ code: "offline" })
+      await vi.runAllTimersAsync()
+      await checked
+      expect(network.mock.calls.length).toBeGreaterThan(1)
+    } finally {
+      vi.useRealTimers()
+    }
+    network.mockImplementation(() => new Response("down", { status: 503 }))
+    await expect(requireKnownCode(CONTRACT)).rejects.toMatchObject({ code: "offline" })
   })
 
   it("does not take an RPC that fails for a missing contract", async () => {

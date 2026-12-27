@@ -135,6 +135,7 @@ runtime. Defaults are production's (see `src/lib/env.ts`); `.env.example` lists 
 | `PUBLIC_STELLAR_NETWORK` | build | `TESTNET` (default) or `PUBLIC` |
 | `PUBLIC_HORIZON_URL` | build | Optional Horizon URL |
 | `PUBLIC_PAYMENT_PROVIDER` | build | Who holds the money of a job: `trustless-work` (default) or `brujula`, the previous escrow |
+| `PUBLIC_TRUSTLESS_WORK_WASM_HASHES` | build | Code Trustless Work's contracts may run, as SHA-256 hashes separated by commas. Empty accepts any on testnet and none on mainnet |
 | `PUBLIC_COSMOS_APP_ID`, `PUBLIC_COSMOS_API`, `PUBLIC_COSMOS_ENV` | build | Social sign-in through Cosmos Pay (optional) |
 | `API_INTERNAL_URL` | runtime | Where the server calls the orchestrator (profile, PM, code review). Default `PUBLIC_MARKETPLACE_URL` |
 | `SESSION_TOKEN_SECRET` | runtime | The API's session secret (≥ 32 chars); verifies the wallet session cookie |
@@ -157,9 +158,10 @@ Renamed from the Next app: `NEXT_PUBLIC_API_URL` (mcp-meta) is `PUBLIC_MCP_META_
 - **Payments.** Trustless Work holds the money of every job, in one contract per payment. The API
   (`/api/payments`, Contract A3 in the backend's `docs/ARCHITECTURE.md`) builds each transaction, and the client signs
   all four: create, deposit, approve and release. Before opening the wallet, `src/lib/payments/envelope.ts` checks
-  that the transaction does exactly the agreed step and nothing else; keep that check strict.
+  that the transaction does exactly the agreed step and nothing else, and before the deposit the code of the contract is read from Stellar; keep those checks strict.
   `src/screens/payments/` has hiring (`/hire`), the client's payments (`/escrows`) and the admins' disputes
-  (`/disputes`), and `/verify` compares a delivery with the payment's own contract. Test USDC is Circle's, swapped
+  (`/disputes`), and `/verify` compares a delivery with the payment's own contract: the API says which contract that is,
+  and the hash comes from Stellar. Test USDC is Circle's, swapped
   from test XLM on Stellar's exchange. The screens of the previous escrow are kept: build with
   `PUBLIC_PAYMENT_PROVIDER=brujula` to go back to them. The local demo and the testnet lab always use those.
 - **Staying signed in.** The sign-in's refresh token goes in the httpOnly `brujula_refresh` cookie. When the

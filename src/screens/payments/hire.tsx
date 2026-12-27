@@ -142,7 +142,12 @@ function HireForm({
     setSending(true)
     setError(null)
     try {
-      onHired(await createPayment(agent.id, task.trim()))
+      const created = await createPayment(agent.id, task.trim())
+      // The wallet opens right after this: the terms have to be the ones on the button.
+      if (created.agent !== agent.id || toUnits(created.amount_usdc) !== toUnits(price)) {
+        throw new PaymentError("price_changed", `${created.amount_usdc} USDC for ${created.agent}`)
+      }
+      onHired(created)
     } catch (failure) {
       setError(failure instanceof PaymentError ? failure : new PaymentError("server", String(failure)))
       setSending(false)

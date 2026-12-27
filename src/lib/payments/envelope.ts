@@ -21,8 +21,8 @@ import {
 } from "stellar-sdk-17"
 import { hex } from "@/lib/evidence"
 import { toUnits } from "@/lib/payments/amounts"
-import type { Payment, PaymentsConfig, Step } from "@/lib/payments/types"
-import { PASSPHRASE, USDC_ISSUER } from "@/lib/payments/network"
+import type { Payment, Step } from "@/lib/payments/types"
+import { isKnownCode, PASSPHRASE, USDC_ISSUER } from "@/lib/payments/network"
 
 export class EnvelopeError extends Error {
   override name = "EnvelopeError"
@@ -51,11 +51,12 @@ type EscrowRecord = {
   amount?: unknown
   platform_fee?: unknown
   roles?: Record<string, unknown>
-  milestones?: unknown[]
+  milestones?: { approved?: unknown; evidence?: unknown }[]
+  flags?: Record<string, unknown>
   trustline?: { address?: unknown }
 }
 
-/** The contract the client is about to create or pay says what the screen says. */
+/** The contract the client is about to create or pay says what the screen says, and starts from zero. */
 function requireTerms(value: unknown, payment: Payment): void {
   const escrow = (value ?? {}) as EscrowRecord
   const pairs: [string, unknown, unknown][] = [
@@ -73,6 +74,11 @@ function requireTerms(value: unknown, payment: Payment): void {
   ]
   const wrong = pairs.find(([, actual, expected]) => actual !== expected)
   if (wrong) throw new EnvelopeError(`The contract's ${wrong[0]} is not the agreed one`)
+  const [milestone] = escrow.milestones!
+  // It takes evidence at creation. Empty here, any hash it holds later was written by the agent's key.
+  if (Object.values(escrow.flags ?? {}).some(Boolean) || milestone.approved || milestone.evidence) {
+    throw new EnvelopeError("The contract would start already delivered, approved or closed")
+  }
 }
 
 function requireArgs(args: unknown[], wanted: unknown[]): void {
@@ -89,10 +95,11 @@ const FUNCTIONS: Record<Step, string> = {
   dispute: "dispute_escrow",
 }
 
-function checkCall(call: Call, step: Step, payment: Payment, config: PaymentsConfig): void {
+function checkCall(call: Call, step: Step, payment: Payment): void {
   const { client } = payment
   const { args } = call
-  // A deploy goes through Trustless Work's own contract; every other call, to this payment's.
+  // A deploy goes through Trustless Work's own contract, and what it created is checked before the deposit
+  // (`requireKnownCode`). Every other call goes to this payment's.
   if (step !== "deploy" && (!payment.contract_id || call.contract !== payment.contract_id)) {
     throw new EnvelopeError(`The transaction calls ${call.contract}`)
   }
@@ -103,7 +110,7 @@ function checkCall(call: Call, step: Step, payment: Payment, config: PaymentsCon
       if (signer !== client || init !== "initialize_escrow" || !Array.isArray(initArgs) || initArgs.length !== 1) {
         throw new EnvelopeError("The contract is not created as agreed")
       }
-      if (config.wasm_hashes.length && !config.wasm_hashes.includes(hex(code as Uint8Array))) {
+      if (!isKnownCode(hex(code as Uint8Array))) {
         throw new EnvelopeError("The contract would run unknown code")
       }
       return requireTerms(initArgs[0], payment)
@@ -161,7 +168,7 @@ function checkAuthorization(
 }
 
 /** Throws `EnvelopeError` unless `xdrText` is exactly `step` of `payment`. */
-export function checkStep(xdrText: string, step: Step, payment: Payment, config: PaymentsConfig): Transaction {
+export function checkStep(xdrText: string, step: Step, payment: Payment): Transaction {
   let tx: Transaction | FeeBumpTransaction
   try {
     tx = TransactionBuilder.fromXDR(xdrText, PASSPHRASE)
@@ -179,7 +186,7 @@ export function checkStep(xdrText: string, step: Step, payment: Payment, config:
   }
   if (op.source && op.source !== payment.client) throw new EnvelopeError("The transaction belongs to another account")
   const root = op.func.invokeContract
-  checkCall(decode(root), step, payment, config)
+  checkCall(decode(root), step, payment)
   for (const entry of op.auth ?? []) checkAuthorization(entry, root, step, payment)
   return tx
 }

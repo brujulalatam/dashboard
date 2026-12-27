@@ -331,7 +331,7 @@ export function PaymentPanel({
   start?: boolean
 }) {
   const { t } = useI18n()
-  const controls = usePayment(initial, config)
+  const controls = usePayment(initial)
   const { payment, activity, error, hire } = controls
   const story = useStory(payment, config)
   const started = useRef(false)

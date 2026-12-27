@@ -76,7 +76,6 @@ export type WorkStage = "working" | "recording" | "returning"
 
 export type WorkEvent =
   | { type: "log"; message: string; data?: { stage?: WorkStage } }
-  | { type: "progress"; message: string; data?: unknown }
   | { type: "complete"; message: string; data: Payment }
 
 export const CLOSED: ReadonlySet<PaymentStatus> = new Set<PaymentStatus>(["released", "resolved"])

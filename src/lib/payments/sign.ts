@@ -3,7 +3,7 @@
 import type { Transaction } from "stellar-sdk-17"
 import { signTransaction } from "@/lib/wallet"
 import { buildStep, PaymentError, submitStep } from "@/lib/payments/api"
-import type { Payment, PaymentsConfig, Step } from "@/lib/payments/types"
+import type { Payment, Step } from "@/lib/payments/types"
 
 export type SignPhase = "preparing" | "signing" | "sending"
 
@@ -36,7 +36,6 @@ export async function signOwn(tx: Transaction, address: string): Promise<string>
 export async function signStep(
   payment: Payment,
   step: Step,
-  config: PaymentsConfig,
   onPhase: (phase: SignPhase) => void,
   reason?: string,
 ): Promise<Payment> {
@@ -47,9 +46,13 @@ export async function signStep(
   ])
   let tx: Transaction
   try {
-    tx = checkStep(built.unsigned_xdr, step, payment, config)
+    tx = checkStep(built.unsigned_xdr, step, payment)
   } catch (error) {
     throw new PaymentError("unexpected_transaction", error instanceof Error ? error.message : String(error))
+  }
+  if (step === "fund") {
+    const { requireKnownCode } = await import("@/lib/payments/contract")
+    await requireKnownCode(payment.contract_id!)
   }
   onPhase("signing")
   const signed = await signOwn(tx, payment.client)

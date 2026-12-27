@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { xdr } from "stellar-sdk-17"
 import { checkStep, EnvelopeError, isSignedBy } from "@/lib/payments/envelope"
+import { isKnownCode } from "@/lib/payments/network"
 import type { Payment, Step } from "@/lib/payments/types"
 import {
   CLIENT,
@@ -8,7 +9,6 @@ import {
   escrowScVal,
   OTHER,
   payment,
-  PAYMENT_CONFIG,
   paymentAt,
   scval,
   signedWith,
@@ -23,8 +23,8 @@ const AT: Record<Step, Payment> = {
   dispute: paymentAt("delivered"),
 }
 const steps = Object.keys(AT) as Step[]
-const check = (step: Step, change?: (parts: EnvelopeParts) => void, config = PAYMENT_CONFIG) =>
-  checkStep(envelopeFor(step, AT[step], change), step, AT[step], config)
+const check = (step: Step, change?: (parts: EnvelopeParts) => void) =>
+  checkStep(envelopeFor(step, AT[step], change), step, AT[step])
 
 describe("the check before the wallet signs", () => {
   it.each(steps)("accepts the agreed %s", (step) => {
@@ -48,7 +48,7 @@ describe("the check before the wallet signs", () => {
 
   it("refuses one step presented as another", () => {
     const release = envelopeFor("release", AT.release)
-    expect(() => checkStep(release, "approve", AT.approve, PAYMENT_CONFIG)).toThrow("release_funds")
+    expect(() => checkStep(release, "approve", AT.approve)).toThrow("release_funds")
   })
 
   it("refuses a call to a contract that is not the payment's", () => {
@@ -73,20 +73,36 @@ describe("the check before the wallet signs", () => {
     expect(() => check("fund", wrong)).toThrow(term)
   })
 
+  it("refuses a contract that starts with evidence nobody delivered", () => {
+    const delivered = (parts: EnvelopeParts) => {
+      const escrow = escrowScVal(payment(), "ab".repeat(32))
+      if (parts.fn === "fund_escrow") parts.args[1] = escrow
+      else parts.args[4] = xdr.ScVal.scvVec([escrow])
+    }
+    expect(() => check("deploy", delivered)).toThrow("already delivered")
+    expect(() => check("fund", delivered)).toThrow("already delivered")
+  })
+
   it("refuses a bigger deposit than the agreed one", () => {
     expect(() => check("fund", (parts) => (parts.args[2] = scval.i128(500_000_000n)))).toThrow("deposit")
   })
 
-  it("refuses contract code that is not on the list, and takes any while the list is empty", () => {
-    const other = { ...PAYMENT_CONFIG, wasm_hashes: ["00".repeat(32)] }
-    expect(() => check("deploy", undefined, other)).toThrow("unknown code")
-    expect(() => check("deploy", undefined, { ...PAYMENT_CONFIG, wasm_hashes: [] })).not.toThrow()
+  it("refuses contract code that is not on the list of this build", () => {
+    const other = (parts: EnvelopeParts) => (parts.args[1] = xdr.ScVal.scvBytes(Buffer.alloc(32, 1)))
+    expect(() => check("deploy", other)).toThrow("unknown code")
+  })
+
+  it("takes any code without a list, except on mainnet", () => {
+    expect(isKnownCode("aa", [], false)).toBe(true)
+    expect(isKnownCode("aa", [], true)).toBe(false)
+    expect(isKnownCode("aa", ["aa"], true)).toBe(true)
+    expect(isKnownCode("bb", ["aa"], false)).toBe(false)
   })
 
   it("refuses a transaction that comes signed, and text that is not one", () => {
     const xdrText = signedWith(CLIENT, envelopeFor("approve", AT.approve))
-    expect(() => checkStep(xdrText, "approve", AT.approve, PAYMENT_CONFIG)).toThrow("already signed")
-    expect(() => checkStep("AAAA", "approve", AT.approve, PAYMENT_CONFIG)).toThrow(EnvelopeError)
+    expect(() => checkStep(xdrText, "approve", AT.approve)).toThrow("already signed")
+    expect(() => checkStep("AAAA", "approve", AT.approve)).toThrow(EnvelopeError)
   })
 
   it("knows whether the right account signed this very transaction", () => {

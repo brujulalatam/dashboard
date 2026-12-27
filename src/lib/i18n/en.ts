@@ -599,6 +599,8 @@ export const en: Es = {
   "payment.error.not_configured": "Payments are not available right now.",
   "payment.error.not_found": "We did not find that payment in your wallet.",
   "payment.error.offline": "We could not connect. Check your connection and try again.",
+  "payment.error.price_changed":
+    "The price of this agent changed while you were hiring. We did not ask for your signature. Reload the page to see the new one.",
   "payment.error.provider_error": "Trustless Work did not answer properly. Try again in a moment.",
   "payment.error.rate_limited": "Too many tries in a row. Wait a minute.",
   "payment.error.server": "Something failed and we are not sure what. Your payment is as you see it here.",

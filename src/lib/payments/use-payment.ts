@@ -9,7 +9,7 @@ import { readActiveEscrow, setActiveEscrow, type EscrowStage } from "@/lib/activ
 import { forgetCachedBalance } from "@/lib/balance-cache"
 import { PaymentError, readPayment, runAgent } from "@/lib/payments/api"
 import { signStep, type SignPhase } from "@/lib/payments/sign"
-import { CLOSED, type Payment, type PaymentsConfig, type Step, type WorkStage } from "@/lib/payments/types"
+import { CLOSED, type Payment, type Step, type WorkStage } from "@/lib/payments/types"
 
 export type Activity =
   | { kind: "idle" }
@@ -64,6 +64,17 @@ function follow(payment: Payment): void {
   })
 }
 
+/** What the client agreed to when they hired: no later answer of the API can change it. */
+function sameTerms(agreed: Payment, next: Payment): boolean {
+  const same = (key: "id" | "agent" | "client" | "amount_usdc") => agreed[key] === next[key]
+  const roles = Object.keys(agreed.roles) as (keyof Payment["roles"])[]
+  return (
+    same("id") && same("agent") && same("client") && same("amount_usdc") &&
+    roles.every((role) => agreed.roles[role] === next.roles[role]) &&
+    (agreed.contract_id === null || agreed.contract_id === next.contract_id)
+  )
+}
+
 const POLL_WORKING_MS = 5_000
 const POLL_DISPUTED_MS = 30_000
 
@@ -71,7 +82,7 @@ function asPaymentError(error: unknown): PaymentError {
   return error instanceof PaymentError ? error : new PaymentError("server", error instanceof Error ? error.message : String(error))
 }
 
-export function usePayment(initial: Payment, config: PaymentsConfig) {
+export function usePayment(initial: Payment) {
   const [payment, setPayment] = useState(initial)
   const [activity, setActivity] = useState<Activity>(IDLE)
   const [error, setError] = useState<PaymentError | null>(null)
@@ -82,6 +93,9 @@ export function usePayment(initial: Payment, config: PaymentsConfig) {
   const stream = useRef<AbortController | null>(null)
 
   const show = useCallback((next: Payment) => {
+    if (!sameTerms(latest.current, next)) {
+      throw new PaymentError("terms_changed", `The terms of ${latest.current.id} changed`)
+    }
     // The deposit left the wallet, or some of it came back.
     if (next.status !== latest.current.status && (next.status === "funded" || next.status === "resolved")) {
       forgetCachedBalance(next.client)
@@ -155,7 +169,6 @@ export function usePayment(initial: Payment, config: PaymentsConfig) {
         const next = await signStep(
           latest.current,
           step,
-          config,
           (phase) => !left.current && setActivity({ kind: "signing", step, phase, n, of }),
           reason,
         )
@@ -163,7 +176,7 @@ export function usePayment(initial: Payment, config: PaymentsConfig) {
         if (left.current) return
       }
     },
-    [config, show],
+    [show],
   )
 
   /** Sign what is left of hiring, then have the agent start. */

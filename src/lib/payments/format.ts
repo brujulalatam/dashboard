@@ -74,6 +74,7 @@ const ERRORS: Record<string, Key> = {
   not_configured: "payment.error.not_configured",
   not_found: "payment.error.not_found",
   offline: "payment.error.offline",
+  price_changed: "payment.error.price_changed",
   provider_error: "payment.error.provider_error",
   rate_limited: "payment.error.rate_limited",
   signed_out: "payment.error.signed_out",

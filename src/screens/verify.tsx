@@ -15,7 +15,10 @@ import { EvidenceFiles } from "@/components/evidence-files"
 const configured = escrowConfigured || trustlessWork
 const isPayment = (id: string) => trustlessWork && /^pay-[0-9a-f]{24}$/.test(id)
 
-/** The evidence of a payment, against its own contract. */
+/**
+ * The evidence of a payment, against its own contract. `d.escrow_contract` has to be the one Brújula has for the
+ * payment before this: anybody can create a contract with the same id, the agent's key and a hash of their choice.
+ */
 async function readPaymentRecord(d: Evidence) {
   const record = await readContract(d.escrow_contract)
   if (!record) return []
@@ -139,20 +142,24 @@ export default function VerifyPage() {
     try {
       let d = input.json ? parseEvidence(input.json) : undefined
       if (input.zip && !d) return setError("proof.invalid")
-      if (!d && isPayment(id)) {
+      const ofPayment = isPayment(id)
+      let known: string | undefined
+      if (ofPayment) {
         const found = await readPaymentEvidence(id, AbortSignal.timeout(20000)).catch((e) => (e?.code === "not_found" ? undefined : null))
         if (found === null) return setError("proof.unavailable")
         if (!found) return setError("proof.unknown")
-        const json = canonical(found.document)
-        d = parseEvidence(json)
-        setFiles({ json })
-        setAgent(d.agent.handle)
+        known = found.contract_id
+        if (!d) {
+          const json = canonical(found.document)
+          d = parseEvidence(json)
+          setFiles({ json })
+          setAgent(d.agent.handle)
+        }
       }
-      const ofPayment = d !== undefined && isPayment(d.task_id)
       if (
         d &&
         (d.network !== (ofPayment ? NETWORK : "testnet") ||
-          (!ofPayment && d.escrow_contract !== contract) ||
+          d.escrow_contract !== (ofPayment ? known : contract) ||
           d.task_id !== id ||
           (handle && handle !== d.agent.handle))
       )
@@ -169,7 +176,8 @@ export default function VerifyPage() {
       if (d && matches[0].hash) {
         const check = await inspectEvidence(d, matches[0].hash, input.zip)
         let signature
-        // On Trustless Work's contract only the delivery key can write the hash: no signature to look for.
+        // A payment's contract is created without evidence, and then only the delivery key can write it: the
+        // ledger already checked that signature.
         if (!localDemo && !ofPayment && check.documentMatches) {
           const { checkSubmission } = await import("@/lib/submit-signature")
           signature = await checkSubmission(d, matches[0].hash, AbortSignal.timeout(15000)).catch(() => null)

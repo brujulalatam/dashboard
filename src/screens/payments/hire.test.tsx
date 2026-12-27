@@ -52,7 +52,7 @@ it("offers only active agents the server can deliver for", () => {
 
 it("agrees the payment for the chosen agent and hands over to the panel", async () => {
   nav.search = "?agent=trend-watch"
-  api.createPayment.mockResolvedValue(payment({ agent: "trend-watch" }))
+  api.createPayment.mockResolvedValue(payment({ agent: "trend-watch", amount_usdc: "0.2" }))
   render(<HirePayment />)
   const hire = await submit("0.2")
   expect(screen.getByRole("radio", { name: /trend-watch/ })).toBeChecked()
@@ -64,6 +64,18 @@ it("agrees the payment for the chosen agent and hands over to the panel", async 
   expect(await screen.findByText(`panel ${payment().id} true`)).toBeInTheDocument()
   expect(api.createPayment).toHaveBeenCalledWith("trend-watch", "What is trending")
   expect(window.location.pathname + window.location.search).toBe(`/escrows?payment=${payment().id}`)
+})
+
+it.each([
+  ["costs more than the button said", { amount_usdc: "0.6" }],
+  ["is for another agent", { agent: "trend-watch" }],
+])("asks for no signature when what the API agreed %s", async (_, over) => {
+  api.createPayment.mockResolvedValue(payment(over))
+  render(<HirePayment />)
+  await userEvent.type(await screen.findByLabelText(es["payment.hire.what"]), "Anything")
+  await userEvent.click(await submit())
+  expect(await screen.findByText(es["payment.error.price_changed"])).toBeInTheDocument()
+  expect(screen.queryByText(/^panel/)).not.toBeInTheDocument()
 })
 
 it("does not hire without enough USDC, and helps to get some on testnet", async () => {
