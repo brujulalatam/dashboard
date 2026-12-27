@@ -145,7 +145,7 @@ export default function VerifyPage() {
       const ofPayment = isPayment(id)
       let known: string | undefined
       if (ofPayment) {
-        const found = await readPaymentEvidence(id, AbortSignal.timeout(20000)).catch((e) => (e?.code === "not_found" ? undefined : null))
+        const found = await readPaymentEvidence(id, AbortSignal.timeout(20000)).catch((e) => (e?.status === 404 ? undefined : null))
         if (found === null) return setError("proof.unavailable")
         if (!found) return setError("proof.unknown")
         known = found.contract_id

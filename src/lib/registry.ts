@@ -1,6 +1,8 @@
 import { realAgents } from "@/lib/local-demo"
 import { verifyDeployment, verifyAgents } from "@/lib/remote-agents"
+import { API_PATH, callApi, type Page } from "@/lib/api-answer"
 import { MARKETPLACE_URL } from "@/lib/env"
+import { units } from "@/lib/escrow-demo"
 import { marketplaceNetwork } from "@/lib/stellar-env"
 import type { Skill } from "@/lib/types"
 
@@ -12,7 +14,8 @@ export interface RegistryAgent {
   arbiters: string[]
   capabilities: string[]
   active: boolean
-  max_price: string
+  /** With decimals, as every amount of the API: "2.75". */
+  max_price_usdc: string
   reputation: { completed: number; refunded: number; disputed: number }
 }
 
@@ -38,9 +41,8 @@ function checkAgent(a: RegistryAgent) {
   if (
     !handlePattern.test(a.handle) ||
     typeof a.active !== "boolean" ||
-    typeof a.max_price !== "string" ||
-    !/^\d+$/.test(a.max_price) ||
-    BigInt(a.max_price) <= 0n ||
+    typeof a.max_price_usdc !== "string" ||
+    units(a.max_price_usdc) <= 0n ||
     ![a.owner, a.payout, a.delivery_key, ...a.arbiters].every(
       (v) => typeof v === "string" && /^[GC][A-Z2-7]{55}$/.test(v),
     ) ||
@@ -51,41 +53,37 @@ function checkAgent(a: RegistryAgent) {
     throw Error("Invalid registry data")
   return a
 }
-async function read(path: string, signal: AbortSignal) {
-  const response = await fetch(MARKETPLACE_URL + "/api/v2/" + path, { signal, cache: "no-store" })
-  if (!response.ok) throw Error("Registry HTTP " + response.status)
-  return response.json()
-}
+const read = <T>(path: string, signal: AbortSignal) => callApi<T>(MARKETPLACE_URL + API_PATH + path, { signal })
+
 export async function readRegistry(signal: AbortSignal, handle?: string) {
   const network = marketplaceNetwork()
-  const config = await read("config", signal)
+  const config = await read<{ network: string; registry_contract: string }>("/escrows/config", signal)
   if (realAgents) verifyDeployment(config)
-  const contract: string = config.registry_contract
+  const contract = config.registry_contract
   if (config.network !== network || !/^C[A-Z2-7]{55}$/.test(contract))
     throw Error("Invalid Registry configuration")
   if (handle !== undefined) {
     if (!validHandle(handle)) return { contract, agents: [] }
-    const { agent, reputation } = await read("agents/" + handle, signal)
+    const agent = await read<RegistryAgent>("/agents/" + handle, signal)
     if (agent.handle !== handle) throw Error("Unexpected agent")
-    const rows = [checkAgent({ ...agent, reputation })]
+    const rows = [checkAgent(agent)]
     return { contract, agents: realAgents ? await verifyAgents(rows, signal) : rows }
   }
   const agents: RegistryAgent[] = []
-  let count: number
+  let total: number
   do {
-    const page = await read("agents?start=" + agents.length + "&limit=50", signal)
+    const page = await read<Page<RegistryAgent>>("/agents?limit=50&offset=" + agents.length, signal)
     if (
-      page.registry_contract !== contract ||
-      page.start !== agents.length ||
-      !Number.isSafeInteger(page.count) ||
-      page.count < 0 ||
-      !Array.isArray(page.agents) ||
-      (!page.agents.length && page.count > agents.length)
+      page.offset !== agents.length ||
+      !Number.isSafeInteger(page.total) ||
+      page.total < 0 ||
+      !Array.isArray(page.items) ||
+      (!page.items.length && page.total > agents.length)
     )
       throw Error("Invalid registry page")
-    count = page.count
-    agents.push(...page.agents.map(checkAgent))
-  } while (agents.length < count)
+    total = page.total
+    agents.push(...page.items.map(checkAgent))
+  } while (agents.length < total)
   return { contract, agents: realAgents ? await verifyAgents(agents, signal) : agents }
 }
 

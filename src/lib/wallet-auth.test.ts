@@ -1,5 +1,6 @@
 import { clearSessionToken, getWalletAuthHeader, walletAuthFetch } from "@/lib/wallet-auth"
 import { getPublicKey, getSavedWallet, signMessage } from "@/lib/wallet"
+import { ok, refusal } from "@/test/answers"
 
 vi.mock("@/lib/wallet", () => ({
   getSavedWallet: vi.fn(),
@@ -13,13 +14,13 @@ vi.mock("@/lib/sep53", () => ({ signInMessage: () => "challenge" }))
 let cookieSession: { address: string; token: string; expires_in: number } | null = null
 
 const request = vi.fn(async (url: string, init?: RequestInit) => {
-  if (url.includes("/sep53-challenge?")) return Response.json({})
-  if (url.endsWith("/api/auth/session"))
-    return Response.json({ token: "fixture", expires_in: 3600, refresh_token: "refresh-fixture" })
+  if (url.endsWith("/api/v2/sessions/challenges")) return ok({}, 201)
+  if (url.endsWith("/api/v2/sessions"))
+    return ok({ token: "fixture", expires_in: 3600, refresh_token: "refresh-fixture" }, 201)
   if (url === "/api/session/refresh")
-    return cookieSession ? Response.json(cookieSession) : Response.json({ address: null }, { status: 401 })
-  if (url === "/api/session" && init?.method === "DELETE") return new Response(null, { status: 204 })
-  if (url === "/api/session") return Response.json({ address: "GCLIENT" })
+    return cookieSession ? ok(cookieSession) : refusal(401, "wallet_session_required")
+  if (url === "/api/session" && init?.method === "DELETE") return ok()
+  if (url === "/api/session") return ok({ address: "GCLIENT" })
   throw Error("Unexpected request")
 })
 
@@ -102,7 +103,7 @@ async function rejectedSession(replacement = "fresh") {
   const sent = gate()
   const headers: string[] = []
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-    if (url.endsWith("/api/auth/session")) return Response.json({ token: replacement, expires_in: 3600 })
+    if (url.endsWith("/api/v2/sessions")) return ok({ token: replacement, expires_in: 3600 }, 201)
     if (!url.startsWith("/protected")) return request(url, init)
     const auth = new Headers(init.headers).get("Authorization")!
     headers.push(auth)
@@ -217,7 +218,7 @@ it("signs again when the cookie only has the token the API just refused", async 
   vi.mocked(signMessage).mockResolvedValue("signed")
   let refused = false
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-    if (url.endsWith("/api/auth/session")) return Response.json({ token: "signed-again", expires_in: 3600 })
+    if (url.endsWith("/api/v2/sessions")) return ok({ token: "signed-again", expires_in: 3600 }, 201)
     if (url !== "/protected") return request(url, init)
     const auth = new Headers(init.headers).get("Authorization")
     if (auth === "Bearer fixture" && !refused) {

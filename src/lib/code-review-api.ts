@@ -1,147 +1,88 @@
 /**
- * The code review API client (Contract B). Server only.
+ * The code review part of the API. Server only.
  *
- * Every call is made from this server with the code review session token in
+ * Every call is made from this server with the GitHub session token in
  * `Authorization: Bearer …`; the token lives in an httpOnly cookie and never
- * reaches the page. Failures are one error type carrying the HTTP status and
- * the API's `{ "error": "<code>" }`, so a page can tell "sign in again" (401)
- * from "not yours" (404) from "the API is down" without parsing messages.
+ * reaches the page. A call that fails throws an `ApiError` with the HTTP
+ * status and the API's code, so a page can tell "sign in again" (401) from
+ * "not yours" (404) from "the API is down" (0) without parsing messages.
  */
 
+import { API_PATH, ApiError, callApi, type Call, type Page } from "@/lib/api-answer"
 import type {
   AccessPerson,
   Language,
   MeResponse,
+  ProjectReport,
   ReportFix,
   ReportResponse,
   RepositoryView,
   ReposResponse,
-  StartProjectResponse,
   TicketResponse,
 } from "@/lib/code-review-types"
-
-/** A failed call: the HTTP status (0 when the API could not be reached) and the API's code. */
-export class CodeReviewApiError extends Error {
-  readonly status: number
-  readonly code: string
-
-  constructor(status: number, code: string, message?: string) {
-    super(message ?? `code review API answered ${status} (${code})`)
-    this.name = "CodeReviewApiError"
-    this.status = status
-    this.code = code
-  }
-
-  /** The session is missing, expired or revoked: sign in with GitHub again. */
-  get unauthorized(): boolean {
-    return this.status === 401
-  }
-}
 
 export interface CodeReviewApiOptions {
   /** API origin without the path, e.g. https://api.agentbrujula.com. */
   baseUrl: string
-  /** The code review session token, for every call but the ticket exchange. */
+  /** The GitHub session token, for every call but the ticket exchange. */
   token?: string | null
   fetch?: typeof fetch
   /** Per-request timeout. */
   timeoutMs?: number
 }
 
-const PREFIX = "/v1/code-review"
 const DEFAULT_TIMEOUT_MS = 20_000
+/** The largest pages the API gives. */
+const PEOPLE_PER_PAGE = 100
+const REPOSITORIES_PER_PAGE = 500
 
 const segment = (value: string | number): string => encodeURIComponent(String(value))
-
-function errorCode(status: number, body: unknown): string {
-  if (body && typeof body === "object" && "error" in body) {
-    const code = (body as { error: unknown }).error
-    if (typeof code === "string" && code) return code
-  }
-  if (status === 401) return "unauthorized"
-  if (status === 403) return "forbidden"
-  if (status === 404) return "not-found"
-  if (status === 429) return "rate-limited"
-  if (status === 502) return "github-unavailable"
-  if (status === 503) return "not-configured"
-  return "server-error"
-}
+const repository = (owner: string, repo: string): string => `/repositories/${segment(owner)}/${segment(repo)}`
 
 export function createCodeReviewApi(options: CodeReviewApiOptions) {
-  const base = `${options.baseUrl.replace(/\/+$/, "")}${PREFIX}`
-  const doFetch = options.fetch ?? fetch
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const base = `${options.baseUrl.replace(/\/+$/, "")}${API_PATH}`
 
-  async function request<T>(
-    method: "GET" | "POST",
-    path: string,
-    body?: unknown,
-    { auth = true }: { auth?: boolean } = {},
-  ): Promise<T> {
-    const headers: Record<string, string> = { Accept: "application/json" }
-    if (body !== undefined) headers["Content-Type"] = "application/json"
-    if (auth) {
-      if (!options.token) throw new CodeReviewApiError(401, "unauthorized", "no code review session")
-      headers.Authorization = `Bearer ${options.token}`
-    }
+  const open = <T>(path: string, call: Call = {}): Promise<T> =>
+    callApi<T>(`${base}${path}`, { ...call, signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS) }, options.fetch ?? fetch)
 
-    let response: Response
-    try {
-      response = await doFetch(`${base}${path}`, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-        cache: "no-store",
-        signal: AbortSignal.timeout(timeoutMs),
-      })
-    } catch (error) {
-      throw new CodeReviewApiError(
-        0,
-        "unreachable",
-        `code review API unreachable: ${error instanceof Error ? error.message : String(error)}`,
-      )
-    }
-
-    const text = await response.text()
-    let parsed: unknown = null
-    if (text) {
-      try {
-        parsed = JSON.parse(text)
-      } catch {
-        parsed = null
-      }
-    }
-    if (!response.ok) throw new CodeReviewApiError(response.status, errorCode(response.status, parsed))
-    return parsed as T
+  /** A call as the signed-in person; without one there is nothing to ask. */
+  async function request<T>(path: string, call: Call = {}): Promise<T> {
+    if (!options.token) throw new ApiError(401, "github_session_required")
+    return open<T>(path, { ...call, headers: { Authorization: `Bearer ${options.token}` } })
   }
 
   return {
     /**
      * Exchange the one-time ticket from the GitHub callback for a session.
      * `nonce` is the one this browser got when it started the sign-in; the
-     * API refuses a ticket minted for another (400 `invalid-nonce`).
+     * API refuses a ticket minted for another (400 `ticket_invalid`).
      */
-    exchangeTicket: (ticket: string, nonce: string) =>
-      request<TicketResponse>("POST", "/auth/ticket", { ticket, nonce }, { auth: false }),
+    exchangeTicket: (ticket: string, nonce: string) => open<TicketResponse>("/github-sessions", { method: "POST", body: { ticket, nonce } }),
 
-    /** Revoke the session (204, no body). */
-    logout: () => request<null>("POST", "/auth/logout"),
+    /** Revoke the session. */
+    logout: () => request<null>("/github-sessions/current", { method: "DELETE" }),
 
-    me: () => request<MeResponse>("GET", "/me"),
+    me: () => request<MeResponse>("/people/me"),
 
-    /** The waitlist and everyone decided on. Admins only: 403 `forbidden` otherwise. */
-    access: () => request<{ people: AccessPerson[] }>("GET", "/access"),
+    /** The waitlist and everyone decided on. Admins only: 403 `admin_required` otherwise. */
+    people: async (): Promise<AccessPerson[]> => {
+      const people: AccessPerson[] = []
+      for (;;) {
+        const page = await request<Page<AccessPerson>>(`/people?limit=${PEOPLE_PER_PAGE}&offset=${people.length}`)
+        people.push(...page.items)
+        if (!page.items.length || people.length >= page.total) return people
+      }
+    },
 
     decideAccess: (userId: number, status: "approved" | "blocked") =>
-      request<{ status: "approved" | "blocked" }>("POST", `/access/${segment(userId)}`, { status }),
+      request<AccessPerson>(`/people/${segment(userId)}`, { method: "PATCH", body: { status } }),
 
-    repos: () => request<ReposResponse>("GET", "/repos"),
+    repos: () => request<ReposResponse>(`/repositories?limit=${REPOSITORIES_PER_PAGE}`),
 
-    repository: (owner: string, repo: string) =>
-      request<RepositoryView>("GET", `/repos/${segment(owner)}/${segment(repo)}`),
+    repository: (owner: string, repo: string) => request<RepositoryView>(repository(owner, repo)),
 
     reviewPull: (owner: string, repo: string, number: number) =>
-      request<{ status: "queued" }>("POST", `/repos/${segment(owner)}/${segment(repo)}/pulls/${segment(number)}/review`),
+      request<unknown>(`${repository(owner, repo)}/pulls/${segment(number)}/reviews`, { method: "POST" }),
 
     /**
      * Review a branch, writing the report in `language`. One project review
@@ -149,29 +90,23 @@ export function createCodeReviewApi(options: CodeReviewApiOptions) {
      * that one instead, whatever the branch.
      */
     startProject: (owner: string, repo: string, branch: string, language?: Language) =>
-      request<StartProjectResponse>(
-        "POST",
-        `/repos/${segment(owner)}/${segment(repo)}/projects`,
-        language ? { branch, language } : { branch },
-      ),
+      request<ProjectReport>(`${repository(owner, repo)}/reports`, { method: "POST", body: { branch, ...(language && { language }) } }),
 
-    report: (owner: string, repo: string, id: string) =>
-      request<ReportResponse>("GET", `/repos/${segment(owner)}/${segment(repo)}/reports/${segment(id)}`),
+    report: (owner: string, repo: string, id: string) => request<ReportResponse>(`${repository(owner, repo)}/reports/${segment(id)}`),
 
     /**
      * Send one finding of a finished report to be fixed, or, without
      * `findingId`, every finding not fixed or being fixed yet. With `pick`,
      * the finding is fixed with one of the options Lyzard offered for it, or
      * its prepared change is committed as it is. A finding already being fixed
-     * returns that fix. Refusals: 409 `nothing-to-fix`, 409 `report-not-done`,
-     * 409 `choice-unavailable`, 404 `unknown-finding`, 403 `no-write`.
+     * returns that fix. Refusals: 409 `nothing_to_fix`, 409 `report_not_done`,
+     * 409 `choice_unavailable`, 404 `finding_not_found`, 403 `repository_read_only`.
      */
     requestFix: (owner: string, repo: string, reportId: string, findingId?: string, pick?: FixPick) =>
-      request<{ fix: ReportFix }>(
-        "POST",
-        `/repos/${segment(owner)}/${segment(repo)}/reports/${segment(reportId)}/fixes`,
-        findingId ? { findingId, ...(pick ?? {}) } : {},
-      ),
+      request<ReportFix>(`${repository(owner, repo)}/reports/${segment(reportId)}/fixes`, {
+        method: "POST",
+        body: findingId ? { findingId, ...pick } : {},
+      }),
   }
 }
 

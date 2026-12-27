@@ -9,10 +9,10 @@
  */
 
 import type { AstroCookies } from "astro"
-import { CodeReviewApiError } from "@/lib/code-review-api"
+import { ApiError, callInit } from "@/lib/api-answer"
+import { internalApi } from "@/lib/api-forward"
 import { apiFor, clearToken, readToken } from "@/lib/code-review-session"
 import { requireAppSession } from "@/lib/app-session"
-import { apiInternalUrl } from "@/lib/server-env"
 import { SESSION_COOKIE } from "@/lib/session"
 
 /** Why a screen stays closed: `signed-out` of GitHub, on the waitlist, refused, or the API did not answer. */
@@ -31,15 +31,14 @@ const LINK_TIMEOUT_MS = 5_000
 export async function requireAccess(cookies: AstroCookies): Promise<AccessGate> {
   const token = readToken(cookies)
   if (!token) return { ok: false, reason: "signed-out" }
-  try {
-    const { access } = await apiFor(token).me()
-    return access.status === "approved" ? { ok: true } : { ok: false, reason: access.status }
-  } catch (error) {
-    if (!(error instanceof CodeReviewApiError)) throw error
-    if (!error.unauthorized) return { ok: false, reason: "unavailable" }
-    clearToken(cookies)
-    return { ok: false, reason: "signed-out" }
-  }
+  const me = await apiFor(token).me().catch((error: unknown) => {
+    if (error instanceof ApiError) return error
+    throw error
+  })
+  if (!(me instanceof ApiError)) return me.access.status === "approved" ? { ok: true } : { ok: false, reason: me.access.status }
+  if (!me.unauthorized) return { ok: false, reason: "unavailable" }
+  clearToken(cookies)
+  return { ok: false, reason: "signed-out" }
 }
 
 /** Approved, and with a wallet to pay from, which is now linked to them. */
@@ -52,21 +51,19 @@ export async function requirePayingAccess(cookies: AstroCookies, url: URL): Prom
     target.searchParams.set("returnTo", `${url.pathname}${url.search}`)
     return { ok: false, redirect: `${target.pathname}${target.search}` }
   }
-  return (await linkWallet(cookies)) ? wallet : { ok: false, reason: "unavailable" }
+  return (await linkWallet(cookies, wallet.address)) ? wallet : { ok: false, reason: "unavailable" }
 }
 
-async function linkWallet(cookies: AstroCookies): Promise<boolean> {
-  try {
-    const response = await fetch(`${apiInternalUrl()}/api/access/wallet`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${readToken(cookies)}` },
-      body: JSON.stringify({ wallet_token: cookies.get(SESSION_COOKIE)?.value }),
-      cache: "no-store",
+async function linkWallet(cookies: AstroCookies, address: string): Promise<boolean> {
+  const response = await fetch(
+    internalApi(`/wallets/${address}`),
+    callInit({
+      method: "PUT",
+      headers: { Authorization: `Bearer ${readToken(cookies)}` },
+      body: { wallet_token: cookies.get(SESSION_COOKIE)?.value },
       signal: AbortSignal.timeout(LINK_TIMEOUT_MS),
-    })
-    await response.body?.cancel().catch(() => undefined)
-    return response.ok
-  } catch {
-    return false
-  }
+    }),
+  ).catch(() => null)
+  await response?.body?.cancel().catch(() => undefined)
+  return response?.ok ?? false
 }

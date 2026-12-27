@@ -1,13 +1,14 @@
 /**
- * Contract B: the shapes the code review API returns.
+ * The shapes the code review part of the API returns.
  *
- * Mirrors `libs/code-review/src/types.ts` in the backend (documented in its
- * `docs/bot-api.md`, "Appendix: Contract B shapes"), which in turn mirrors
- * Lyzard's own types. Plain types: the dashboard reads them and never builds
+ * Mirrors `libs/code-review/src/types.ts` in the backend (documented in the
+ * API's own `/api/docs`), which in turn mirrors Lyzard's own types. Plain types: the dashboard reads them and never builds
  * one. Where the API sends an open string (a finding's category, a progress
  * step) the dashboard keeps the labels it knows in `KNOWN_CATEGORIES` and
  * `KNOWN_STEPS` and shows anything else as it came.
  */
+
+import type { Page } from "@/lib/api-answer"
 
 export type Language = "en" | "es"
 
@@ -198,8 +199,7 @@ export interface RepositoryView {
 /** Whether a finished report still matches its record on Stellar; null while unknown or unfinished. */
 export type AnchorCheck = "verified" | "mismatch" | "unrecorded" | null
 
-export interface ReposResponse {
-  repos: WebRepo[]
+export interface ReposResponse extends Page<WebRepo> {
   appSlug: string
   installUrl: string
 }
@@ -289,8 +289,4 @@ export interface ReportResponse {
   fixes?: ReportFix[]
 }
 
-export interface StartProjectResponse {
-  reportId: string
-  /** "running" (or a queued one started earlier) when a review of this repository was already under way. */
-  status: "queued" | "running"
-}
+

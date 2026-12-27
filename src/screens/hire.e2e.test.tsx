@@ -5,7 +5,7 @@
  *   input → discover → pick agent → 402 → connect wallet
  *     → build tx → sign → submit → execute → result
  *
- * No real Stellar / FastAPI / mcp-meta calls. The intent is to lock the
+ * No real Stellar or API calls. The intent is to lock the
  * UX flow shape so it can't silently break before tomorrow's demo.
  */
 
@@ -37,63 +37,48 @@ vi.mock("@/components/debate-result", () => ({
 // Marketplace API — happy-path responses for the entire flow.
 vi.mock("@/lib/marketplace", () => {
   return {
-    discoverAgents: vi.fn(async () => ({
-      agents: [
-        {
-          handle: "research-agent",
-          tier: "free",
-          rate_xlm: 0.1,
-          rep_score: 50,
-          hebbian_confidence: 0.8,
-          capabilities: ["research", "web_search"],
-        },
-      ],
-      hebbian_nodes: 0,
-      registry_contract: "CARJRAXMYOM7TNNCR2K4OVZTO6BYUTUIW5AB2ZHDSF5UZXBSWU7YZQBW",
-      rep_contract: "CDJCWXFHMO3QSZJNP6ZPQKOB4Z6EC6R5SBOOBJ5ULIWPW4FYD4N2KTVY",
-    })),
-    hireAgent: vi.fn(async () => ({
-      status: 402,
-      paymentInfo: {
-        estimated_cost: "0.10",
-        budget_ceiling: "0.15",
-        rate_breakdown: [{ tool: "search", rate: "0.05" }],
-        network: "stellar:testnet",
-        payTo: "GORCHESTRATOR000000000000000000000000000000000000000000000",
-        token: "USDC",
+    searchAgents: vi.fn(async () => [
+      {
+        handle: "research-agent",
+        agent: "GAGENT",
+        tier: "free",
+        rate_xlm: 0.1,
+        reputation: 50,
+        confidence: 0.8,
+        capabilities: ["research", "web_search"],
       },
+    ]),
+    quoteHire: vi.fn(async () => ({
+      price: "0.15",
+      estimated_cost: "0.10",
+      budget_ceiling: "0.15",
+      rate_breakdown: [{ tool: "search", rate: "0.05" }],
+      network: "stellar:testnet",
+      payTo: "GORCHESTRATOR000000000000000000000000000000000000000000000",
     })),
     prepareWallet: vi.fn(async () => ({
       has_trustline: true,
       trustline_xdr: null,
-      usdc_balance: "10",
+      usdc_balance: "10.0000000",
     })),
-    buildPayment: vi.fn(async () => ({
+    prepareDeposit: vi.fn(async () => ({
       task_id: "task-e2e-001",
       unsigned_xdr: "AAAA-fake-xdr",
       amount_usdc: "0.15",
-      destination_label: "Escrow",
+      deadline_unix: 1_798_000_000,
     })),
-    submitPayment: vi.fn(async () => ({
-      task_id: "task-e2e-001",
-      tx_hash: "abc123",
-    })),
-    streamExecution: vi.fn((taskId: string, addEvent: any, onComplete: any) => {
-      // Mirror what the FastAPI backend emits today — technical strings that
-      // the frontend must translate for end users.
-      addEvent({ type: "log", timestamp: "12:00:00", message: "Sending to A2A" });
-      addEvent({ type: "tool_call", timestamp: "12:00:01", message: "A2A task: c6d7e6216e207d1d631a56ccfa3930c4" });
-      addEvent({ type: "complete", timestamp: "12:00:05", message: "Execution complete" });
-      setTimeout(() => onComplete(), 0);
+    submitDeposit: vi.fn(async () => ({ task_id: "task-e2e-001" })),
+    runHire: vi.fn(async (_taskId: string, onEvent: (event: object) => void) => {
+      const at = "2026-12-27T12:00:00.000Z";
+      onEvent({ type: "log", message: "The agent started", data: null, at });
+      onEvent({ type: "complete", message: "The agent finished", data: null, at });
     }),
-    getResult: vi.fn(async () => ({
+    settleHire: vi.fn(async () => ({
       output: "## Result\n\nFound key insights.",
-      compliant: true,
-      settlement: {
-        actual_cost_usdc: "0.08",
-        settle_tx: "deadbeefcafebabe000000000000000000000000000000000000000000000000",
-      },
+      evidence: { verdict: "passed" },
+      settlement: { cost_usdc: "0.08", tx: "deadbeefcafebabe000000000000000000000000000000000000000000000000" },
       settlement_status: "settled",
+      refund: null,
     })),
   };
 });
@@ -110,17 +95,14 @@ vi.mock("@/lib/wallet", () => ({
   getWalletNetwork: vi.fn(async () => "TESTNET"),
 }));
 
-vi.mock("@/lib/wallet-auth", () => ({
-  getWalletAuthHeader: vi.fn(async () => undefined),
-}));
-
 vi.mock("@/lib/stellar-env", () => ({
   STELLAR_NETWORK: "TESTNET",
   HORIZON_URL: "https://horizon-testnet.stellar.org",
   EXPLORER_BASE: "https://stellar.expert/explorer/testnet",
 }));
 
-import HirePage, { humaniseEventMessage } from "@/screens/hire";
+import { ApiError } from "@/lib/api-answer";
+import HirePage from "@/screens/hire";
 import { humaniseResultMarkdown } from "@/lib/result-text";
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -266,49 +248,6 @@ describe("HirePage wallet gate", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────
-// Unit coverage for the event message translator. Pure function, no React.
-// The integration of these strings into the running UI is in HirePage.
-// ─────────────────────────────────────────────────────────────────────────
-describe("humaniseEventMessage", () => {
-  test("translates the FastAPI 'Sending to A2A' to plain English", () => {
-    expect(humaniseEventMessage("Sending to A2A", "log")).toBe(
-      "Reaching out to the agent…"
-    );
-  });
-
-  test("hides the raw A2A task hash from the user", () => {
-    const raw = "A2A task: c6d7e6216e207d1d631a56ccfa3930c4";
-    const friendly = humaniseEventMessage(raw, "tool_call");
-    expect(friendly).toBe("Agent picked it up");
-    expect(friendly).not.toMatch(/c6d7e621/);
-  });
-
-  test("turns 'Execution complete' into a celebratory user-facing message", () => {
-    expect(humaniseEventMessage("Execution complete", "complete")).toBe(
-      "The agent finished"
-    );
-  });
-
-  test("rewrites tool-call traces like 'search invoked' to 'Used: search'", () => {
-    expect(humaniseEventMessage("search invoked", "tool_call")).toBe("Used: search");
-  });
-
-  test("scrubs any 16+ char hex hash from unknown messages", () => {
-    const unknown = "submitted tx 0123456789abcdef0123456789abcdef please wait";
-    const out = humaniseEventMessage(unknown, "log");
-    expect(out).not.toMatch(/0123456789abcdef/);
-  });
-
-  test("falls back to a safe phrase when the message is empty", () => {
-    expect(humaniseEventMessage("", "log")).toBe("Working…");
-  });
-
-  test("removes the trailing ellipsis from log messages", () => {
-    expect(humaniseEventMessage("Loading...", "log")).toMatch(/^Loading$/);
-  });
-});
-
-// ─────────────────────────────────────────────────────────────────────────
 // humaniseResultMarkdown — strips machine-named labels ("Hebbian Knowledge
 // Graph") from the rendered result so general users understand the page.
 // ─────────────────────────────────────────────────────────────────────────
@@ -390,13 +329,14 @@ describe("Hire flow — full E2E happy path (SOW E1 + E2 + E3)", () => {
     expect(screen.getByText(/found key insights/i)).toBeInTheDocument();
     expect(screen.getByText(/PASS/i)).toBeInTheDocument();
     expect(screen.getByText(/0.08 USDC/)).toBeInTheDocument();
+    expect(screen.getByText(/deadbeefcafebabe/)).toBeInTheDocument();
   }, 10000);
 
   test("error path — discover failure surfaces a Try Again button", async () => {
     const user = userEvent.setup();
 
     const marketplace = vi.mocked(await import("@/lib/marketplace"));
-    marketplace.discoverAgents.mockRejectedValueOnce(new Error("registry unreachable"));
+    marketplace.searchAgents.mockRejectedValueOnce(new ApiError(0, "unreachable"));
 
     render(<HirePage />);
 
@@ -405,7 +345,7 @@ describe("Hire flow — full E2E happy path (SOW E1 + E2 + E3)", () => {
     await user.click(screen.getByRole("button", { name: ui("hire.find") }));
 
     await waitFor(() => {
-      expect(screen.getByText(/registry unreachable/i)).toBeInTheDocument();
+      expect(screen.getByText(ui("api.error.unreachable"))).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: ui("hire.tryAgain") })).toBeInTheDocument();
   });
@@ -449,8 +389,8 @@ describe("Hire flow — full E2E happy path (SOW E1 + E2 + E3)", () => {
     expect(screen.getByRole("button", { name: ui("hire.networkRetry") })).toBeInTheDocument();
 
     // No payment was built because the assertion fired before the API call.
-    expect(marketplace.buildPayment).not.toHaveBeenCalled();
-    expect(marketplace.submitPayment).not.toHaveBeenCalled();
+    expect(marketplace.prepareDeposit).not.toHaveBeenCalled();
+    expect(marketplace.submitDeposit).not.toHaveBeenCalled();
   });
 
   test("capability picker is hidden by default; appears inside Advanced", async () => {
@@ -519,35 +459,21 @@ describe("Hire flow — full E2E happy path (SOW E1 + E2 + E3)", () => {
     expect(screen.getByLabelText(ui("hire.maxBudget"))).toBeInTheDocument();
   });
 
-  test("settle_tx renders even when backend returns it as an object (not a string)", async () => {
+  test("a job that fails says so, and is never settled", async () => {
     const user = userEvent.setup();
     const marketplace = vi.mocked(await import("@/lib/marketplace"));
-    marketplace.getResult.mockResolvedValueOnce({
-      output: "ok",
-      compliant: true,
-      // Reproduce the production bug: settle_tx was wrapped as an object.
-      settlement: { actual_cost_usdc: "0.08", settle_tx: { hash: "abcd1234efgh5678ijkl" } },
-      settlement_status: "settled",
-    });
+    marketplace.runHire.mockRejectedValueOnce(new ApiError(0, "agent_failed"));
 
     render(<HirePage />);
     const taskInput = await screen.findByLabelText(ui("hire.taskLabel"));
     await user.type(taskInput, "research the meaning of x402 protocol");
     await user.click(screen.getByRole("button", { name: ui("hire.find") }));
-    await waitFor(() => screen.getByText("research-agent"));
-    await user.click(screen.getByText("research-agent"));
-    await waitFor(() => screen.getByText(ui("hire.confirmPayment")));
+    await user.click(await screen.findByText("research-agent"));
+    await screen.findByText(ui("hire.confirmPayment"));
     await payAndConfirm(user);
 
-    await waitFor(
-      () => {
-        expect(screen.getByText(ui("hire.complete"))).toBeInTheDocument();
-      },
-      { timeout: 4000 }
-    );
-
-    // The page must not crash; the hash is rendered as a string slice.
-    expect(screen.getByText(/abcd1234efgh5678/i)).toBeInTheDocument();
+    expect(await screen.findByText(ui("api.error.agent_failed"))).toBeInTheDocument();
+    expect(marketplace.settleHire).not.toHaveBeenCalled();
   }, 10000);
 
   test("escrow contract address from SOW is visible in the payment confirmation", async () => {

@@ -134,7 +134,7 @@ export function AppShell({ address, children }: { address: string | null; childr
     if (isFresh(cached)) return
     const ask = trustlessWork
       ? import("@/lib/payments/usdc").then(({ readUsdcBalance }) => readUsdcBalance(address))
-      : prepareWallet(address).then((r) => r.usdc_balance_display ?? "0")
+      : prepareWallet(address).then((r) => r.usdc_balance.replace(/\.?0+$/, ""))
     ask
       .then((value) => {
         writeCachedBalance(address, value)

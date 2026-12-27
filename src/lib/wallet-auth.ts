@@ -6,7 +6,7 @@
  *
  * Current design:
  *   1. First protected call: exchange a signed challenge for a 1-hour JWT
- *      and a refresh token (POST /api/auth/session). The dashboard server
+ *      and a refresh token (POST /api/v2/sessions). The dashboard server
  *      keeps both in httpOnly cookies; the JWT is cached in sessionStorage.
  *   2. Subsequent calls: return cached `Bearer <jwt>` — zero Freighter prompts.
  *   3. No cached JWT (a new tab, the hour is over) or a 401: first ask our
@@ -22,8 +22,9 @@ import { getSavedWallet, signMessage, getPublicKey } from "@/lib/wallet";
 import { marketplaceNetwork } from "@/lib/stellar-env";
 import { signInMessage } from "@/lib/sep53";
 import { MARKETPLACE_URL, STELLAR_NETWORK } from "@/lib/env";
+import { API_PATH, callApi, readAnswer } from "@/lib/api-answer";
 
-const MARKETPLACE_API = MARKETPLACE_URL;
+const SESSIONS = `${MARKETPLACE_URL}${API_PATH}/sessions`;
 
 const SESSION_KEY = "wallet_session_jwt_sep53:" + STELLAR_NETWORK;
 const ADDRESS_KEY = "wallet_session_address:" + STELLAR_NETWORK;
@@ -88,7 +89,7 @@ async function resume(publicKey: string): Promise<{ token: string; expiresIn: nu
         continue;
       }
       if (!response?.ok) return null;
-      const body = (await response.json().catch(() => null)) as { address?: unknown; token?: unknown; expires_in?: unknown } | null;
+      const body = await readAnswer<{ address?: unknown; token?: unknown; expires_in?: unknown }>(response).catch(() => null);
       if (body?.address !== publicKey || typeof body.token !== "string" || !body.token) return null;
       const expiresIn = Number(body.expires_in);
       if (!Number.isSafeInteger(expiresIn) || expiresIn <= EXPIRY_SAFETY_MARGIN_SECONDS) return null;
@@ -117,32 +118,26 @@ type Authorization = {
 async function exchange(publicKey: string, assertCurrent: () => Promise<void>): Promise<string> {
   const network = marketplaceNetwork();
   const origin = window.location.origin;
-  const params = new URLSearchParams({ public_key: publicKey, audience: origin });
-  const response = await fetch(MARKETPLACE_API + "/api/auth/sep53-challenge?" + params, {
-    cache: "no-store",
+  const challenge = await callApi<Record<string, unknown>>(`${SESSIONS}/challenges`, {
+    method: "POST",
+    body: { wallet: publicKey, audience: origin },
   });
-  if (!response.ok) throw new Error("Stellar challenge HTTP " + response.status);
-  const message = signInMessage(await response.json(), publicKey, origin, network);
+  const message = signInMessage(challenge, publicKey, origin, network);
   await assertCurrent();
   const signature = await signMessage(message, publicKey);
   await assertCurrent();
 
-  const post = (url: string, body: object) =>
-    fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  const result = await post(MARKETPLACE_API + "/api/auth/session", { publicKey, message, signature });
-  if (!result.ok) throw new Error("Stellar session HTTP " + result.status);
-  const { token, expires_in, refresh_token } = await result.json();
+  const { token, expires_in, refresh_token } = await callApi<{ token: string; expires_in: number; refresh_token?: string }>(SESSIONS, {
+    method: "POST",
+    body: { wallet: publicKey, message, signature },
+  });
   if (!token || typeof token !== "string" || !Number.isSafeInteger(expires_in) || expires_in <= 0)
     throw new Error("Invalid Stellar session");
   await assertCurrent();
   // The refresh token goes straight to our server's httpOnly cookie and is not kept here.
-  const cookie = await post("/api/session", typeof refresh_token === "string" ? { token, refresh_token } : { token });
-  if (!cookie.ok || (await cookie.json()).address !== publicKey)
-    throw new Error("Dashboard session could not be established");
+  const body = typeof refresh_token === "string" ? { token, refresh_token } : { token };
+  const stored = await callApi<{ address: string }>("/api/session", { method: "POST", body }).catch(() => null);
+  if (stored?.address !== publicKey) throw new Error("Dashboard session could not be established");
   await assertCurrent();
   sessionStorage.setItem(ADDRESS_KEY, publicKey);
   setCachedToken(token, expires_in);

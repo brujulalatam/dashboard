@@ -8,7 +8,8 @@ import { useEffect, useState } from "react"
 import { OrbitIcon } from "@/components/orbit-icon"
 import { DirectorySearch, NoMatches } from "@/screens/code-review/directory"
 import { CrNotice, GitHubAccount, LoadError, SignInPanel, SkeletonAccount, SkeletonRows } from "@/components/code-review/ui"
-import { CodeReviewLoadError, codeReviewData, loadNotice } from "@/lib/code-review-client"
+import { ApiError } from "@/lib/api-answer"
+import { codeReviewData, loadNotice } from "@/lib/code-review-client"
 import { avatarUrl, formatDate } from "@/lib/code-review-format"
 import type { Notice } from "@/lib/code-review-paths"
 import type { AccessPerson } from "@/lib/code-review-types"
@@ -90,10 +91,10 @@ function People({ title, empty, people, csrf }: { title: string; empty?: string;
 export function CodeReviewAccess({ signedIn, notice, path }: CodeReviewAccessProps) {
   const { t } = useI18n()
   const { state, reload } = useLoad(async (signal) => {
-    const [me, data] = await Promise.all([codeReviewData.me(signal), codeReviewData.access(signal)])
-    return { ...me, people: data.people }
+    const [me, people] = await Promise.all([codeReviewData.me(signal), codeReviewData.people(signal)])
+    return { ...me, people }
   }, signedIn)
-  const failure = state.status === "error" && state.error instanceof CodeReviewLoadError ? state.error : null
+  const failure = state.status === "error" && state.error instanceof ApiError ? state.error : null
   const ended = !!failure?.unauthorized
   const refused = failure?.status === 403
 

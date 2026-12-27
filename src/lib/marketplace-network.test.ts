@@ -1,3 +1,5 @@
+import { ok, page, refusal } from "@/test/answers"
+
 const signMessage = vi.hoisted(() => vi.fn(async () => "signature"))
 vi.mock("@/lib/wallet", () => ({ getSavedWallet: () => "GCLIENT", signMessage }))
 
@@ -39,13 +41,13 @@ it.each(["public", "testnet"])(
       { address: "GCLIENT" },
       { network: other, registry_contract },
       { network, registry_contract },
-      { registry_contract, count: 0, start: 0, agents: [] },
+      page([]),
     ]
     vi.stubGlobal(
       "fetch",
       // No session in the cookies to resume, so every sign-in reaches the wallet.
       vi.fn(async (url: string) =>
-        url === "/api/session/refresh" ? Response.json({ address: null }, { status: 401 }) : Response.json(responses.shift()),
+        url === "/api/session/refresh" ? refusal(401, "wallet_session_required") : ok(responses.shift()),
       ),
     )
     await expect(getWalletAuthHeader()).rejects.toThrow("Invalid")

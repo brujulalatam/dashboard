@@ -18,6 +18,11 @@ export type Terms = {
   deadline_seconds: number
   review_window_seconds: number
 }
+/** The terms as the API takes them: a share names its agent. */
+export const apiTerms = ({ shares, ...terms }: Terms) => ({
+  ...terms,
+  shares: shares.map(({ handle, amount_usdc }) => ({ agent: handle, amount_usdc })),
+})
 export type Action =
   | "approve"
   | "settle_team"

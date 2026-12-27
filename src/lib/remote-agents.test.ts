@@ -13,6 +13,7 @@ import {
 import { contract, readEntries } from "@/lib/evidence-rpc"
 import { registry } from "@/lib/public-activity"
 import { decodeZip } from "@/lib/evidence"
+import { events, ok } from "@/test/answers"
 import fixture from "@/test/remote-evidence.json"
 vi.mock("@/lib/local-demo", () => ({ realAgents: true, localDemo: false }))
 vi.mock("@/lib/env", () => ({
@@ -36,13 +37,13 @@ const config = {
   network_passphrase: Networks.TESTNET,
   escrow_contract: contract,
   registry_contract: registry,
-  token: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  usdc_contract: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   wasm_hashes: {
     registry: "75ccd0920aee9615e77df950f0f01140fc3662999ee12a215181e6f12a8ae068",
     escrow: "be269a87323c3f3b7a59a219be079894d6e1028c601e3bc3cf3883c00197bfee",
   },
 }
-const stream = 'data: {"type":"complete","data":{"delivered":1,"expected":1}}\n\n'
+const complete = (delivered: number, expected: number) => ({ type: "complete", data: { delivered, expected } })
 afterEach(() => {
   if (typeof sessionStorage !== "undefined") forgetRemote()
   vi.unstubAllGlobals()
@@ -52,15 +53,10 @@ it("limits the development proxy to supported methods, paths and audiences", () 
   const q = new URLSearchParams()
   expect(destination("GET", "/.well-known/agent-card.json", q)?.hostname).toBe("mcp.agentbrujula.com")
   expect(destination("POST", "/api/v2/escrows/" + id + "/execute", q)?.hostname).toBe("api.agentbrujula.com")
-  for (const p of ["/api/v2/tx", "/api/v2/agents/build", "//example.org", "/api/v2/escrows/other/execute"])
+  for (const p of ["/api/v2/transactions", "/api/v2/agents/transactions", "//example.org", "/api/v2/escrows/other/execute"])
     expect(destination("POST", p, q)).toBeNull()
-  expect(
-    destination(
-      "GET",
-      "/api/auth/sep53-challenge",
-      new URLSearchParams({ public_key: source, audience: "https://example.org" }),
-    ),
-  ).toBeNull()
+  expect(destination("GET", "/api/v2/agents", new URLSearchParams({ offset: "50", x: "1" }))?.search).toBe("?limit=50&offset=50")
+  expect(destination("GET", "/api/v2/agents", new URLSearchParams({ offset: "-1" }))).toBeNull()
 })
 it("rejects foreign networks, deployments, tokens and contract hashes", () => {
   verifyDeployment(config)
@@ -68,16 +64,17 @@ it("rejects foreign networks, deployments, tokens and contract hashes", () => {
     { network: "public" },
     { network_passphrase: Networks.PUBLIC },
     { registry_contract: contract },
-    { token: registry },
+    { usdc_contract: registry },
     { wasm_hashes: {} },
   ])
     expect(() => verifyDeployment({ ...config, ...patch })).toThrow()
 })
-it("requires complete SSE delivery and rejects partial or failed execution", () => {
-  expect(completed(stream)).toBe(true)
-  expect(completed(stream.replace('"expected":1', '"expected":2'))).toBe(false)
-  expect(completed('data: {"type":"error"}\n\n' + stream)).toBe(false)
-  expect(completed('data: {"type":"delivered"}\n\n')).toBe(false)
+it("requires every delivery and rejects partial or failed execution", async () => {
+  expect(await completed(events({ type: "delivered" }, complete(1, 1)))).toBe(true)
+  expect(await completed(events(complete(1, 2)))).toBe(false)
+  expect(await completed(events({ type: "error" }, complete(1, 1)))).toBe(false)
+  expect(await completed(events({ type: "delivered" }))).toBe(false)
+  expect(await completed(events())).toBe(false)
 })
 it("binds the delivery to the exact submitted brief", () => {
   expect(() =>
@@ -116,10 +113,10 @@ it("uses the server task ID, SEP-53, authenticated execution and the backend ZIP
   const client = vi.fn(async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname
     const auth = new Headers(init.headers).get("authorization")
-    expect(auth).toBe(/build-create$|execute$|zip$/.test(path) ? "Bearer sample" : null)
-    if (path.endsWith("/config")) return Response.json(config)
-    if (path.endsWith("/sep53-challenge"))
-      return Response.json({
+    expect(auth).toBe(/escrows$|execute$|package$/.test(path) ? "Bearer sample" : null)
+    if (path.endsWith("/config")) return ok(config)
+    if (path.endsWith("/sessions/challenges"))
+      return ok({
         message,
         nonce,
         network: "testnet",
@@ -127,10 +124,10 @@ it("uses the server task ID, SEP-53, authenticated execution and the backend ZIP
         expires_at: now + 300,
         audience: origin,
       })
-    if (path.endsWith("/session")) return Response.json({ token: "sample", expires_in: 3600 })
-    if (path.endsWith("/build-create")) {
-      expect(JSON.parse(String(init.body))).toEqual(terms)
-      return Response.json({
+    if (path.endsWith("/sessions")) return ok({ token: "sample", expires_in: 3600 }, 201)
+    if (path.endsWith("/escrows")) {
+      expect(JSON.parse(String(init.body))).toEqual({ ...terms, shares: [{ agent: "pm-planner", amount_usdc: "0.1" }] })
+      return ok({
         task_id: id,
         source,
         contract_id: contract,
@@ -144,9 +141,9 @@ it("uses the server task ID, SEP-53, authenticated execution and the backend ZIP
       })
     }
     expect(path).toContain("/escrows/" + id + "/")
-    if (path.endsWith("/execute")) return new Response(stream)
-    if (path.endsWith("/evidence/pm-planner")) return Response.json({ document: fixture.document })
-    if (path.endsWith("/zip")) return new Response(decodeZip(fixture.zip))
+    if (path.endsWith("/execute")) return events(complete(1, 1))
+    if (path.endsWith("/evidence/pm-planner")) return ok({ document: fixture.document })
+    if (path.endsWith("/package")) return new Response(decodeZip(fixture.zip))
     throw Error(path)
   })
   vi.stubGlobal("fetch", client)

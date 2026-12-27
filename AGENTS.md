@@ -1,7 +1,7 @@
 # Agent notes: Brújula dashboard
 
 Astro SSR app (Node adapter, port 3002) with React islands. Read `README.md` first; the API contracts live in
-the backend repository (`docs/ARCHITECTURE.md`: Contract A for the marketplace, A3 for payments, Contract B for code
+the backend repository (`docs/API_V2.md`: every resource under `/api/v2`, in one form, and `docs/ARCHITECTURE.md` for code
 review).
 
 ## Rules
@@ -34,9 +34,13 @@ review).
 - Cookies: `brujula_session` (wallet session, API token, an hour), `brujula_refresh` (the session's refresh
   token, renews `brujula_session` without the wallet: `src/lib/session-renewal.ts`), `brujula_code_review` (GitHub session: code
   review, the PM and every screen that runs agents) and `brujula_cr_nonce` (the sign-in nonce, only on `/code-review/auth`). All httpOnly; the browser
-  reaches the API through `/api/profile` and `/api/pm`.
+  reaches the API through `/api/profile`, `/api/plans`, `/api/disputes` and `/api/code-review/*`.
+- Every answer, the API's and this server's own, is `{ status, message, code, data }`: read it with `callApi`
+  (`src/lib/api-answer.ts`) and answer with `src/lib/api-forward.ts`. A screen decides and translates by `code`
+  (`errorText` in `src/lib/api-error-text.ts`), and never shows `message`, which is English for developers. Tests
+  build answers with `src/test/answers.ts`.
 - Every "Sign in with GitHub" link goes to `/code-review/auth/start` (`signInUrl`), never to the API directly.
-- Contract B types mirror the backend's `libs/code-review/src/types.ts`; keep them in step.
+- The code review types mirror the backend's `libs/code-review/src/types.ts`; keep them in step.
 - Form posts need a same-origin request; behind a proxy that means `X-Forwarded-Host`/`-Proto` for the host in
   `PUBLIC_APP_URL`.
 - The landing shares the `lang` cookie on `agentbrujula.com`; switching language here writes it there too.

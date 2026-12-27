@@ -6,7 +6,8 @@
 
 import { useEffect } from "react"
 import { CrNotice, GitHubAccount, LoadError, SignInPanel, Skeleton, SkeletonAccount, SkeletonRows } from "@/components/code-review/ui"
-import { CodeReviewLoadError, codeReviewData, loadNotice } from "@/lib/code-review-client"
+import { ApiError } from "@/lib/api-answer"
+import { codeReviewData, isNotApproved, isNotFound, loadNotice } from "@/lib/code-review-client"
 import { compact, formatDate, githubLink, pullSummary } from "@/lib/code-review-format"
 import { repoPath, withNotice, type Notice } from "@/lib/code-review-paths"
 import { SEVERITIES, type ProjectReport, type Severity } from "@/lib/code-review-types"
@@ -45,10 +46,10 @@ export function CodeReviewRepository({ owner, repo, signedIn, notice, path }: Co
     },
     signedIn,
   )
-  const failure = state.status === "error" && state.error instanceof CodeReviewLoadError ? state.error : null
+  const failure = state.status === "error" && state.error instanceof ApiError ? state.error : null
   const ended = !!failure?.unauthorized
-  const notFound = !!failure?.notFound
-  const notApproved = !!failure?.notApproved
+  const notFound = !!failure && isNotFound(failure)
+  const notApproved = !!failure && isNotApproved(failure)
 
   const router = useRouter()
   useEffect(() => {

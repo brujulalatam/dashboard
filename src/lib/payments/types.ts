@@ -1,4 +1,4 @@
-/** The payments API (`/api/payments`), as the backend answers it: `docs/TRUSTLESS_WORK.md` there. */
+/** The payments of the API (`/api/v2/payments`), as it answers them: `docs/TRUSTLESS_WORK.md` in the backend. */
 
 export type PaymentStatus =
   | "draft"
@@ -19,7 +19,7 @@ export type PaymentsConfig = {
   enabled: boolean
   network: string
   network_passphrase: string
-  rpc_url: string
+  rpc_url: string | null
   usdc_issuer: string
   usdc_contract: string
   platform: string | null
@@ -77,5 +77,6 @@ export type WorkStage = "working" | "recording" | "returning"
 export type WorkEvent =
   | { type: "log"; message: string; data?: { stage?: WorkStage } }
   | { type: "complete"; message: string; data: Payment }
+  | { type: "error"; message: string; code: string }
 
 export const CLOSED: ReadonlySet<PaymentStatus> = new Set<PaymentStatus>(["released", "resolved"])

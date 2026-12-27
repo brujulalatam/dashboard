@@ -1,9 +1,10 @@
 /**
- * Contract B payloads for tests, shaped like the code review API's answers,
- * and a fake `fetch` that serves them by method and path.
+ * What the code review part of the API answers, for tests, and a fake `fetch`
+ * that serves it by method and path.
  */
 
 import type { AccessPerson, AccessView, ProjectFinding, ProjectReport, PullStatus, ReportFix, RepositoryView, ReposResponse, WebUser } from "@/lib/code-review-types"
+import { ok, refusal } from "@/test/answers"
 
 export const USER: WebUser = {
   id: 7,
@@ -29,7 +30,10 @@ export function accessPerson(id: number, login: string, overrides: Partial<Acces
 export const REPOS: ReposResponse = {
   appSlug: "lyzard",
   installUrl: "https://github.com/apps/lyzard/installations/new",
-  repos: [
+  total: 2,
+  limit: 500,
+  offset: 0,
+  items: [
     {
       installationId: 1,
       owner: "brujulalatam",
@@ -147,7 +151,7 @@ export function pullStatus(overrides: Partial<PullStatus> = {}): PullStatus {
 
 export function repositoryView(overrides: Partial<RepositoryView> = {}): RepositoryView {
   return {
-    repo: REPOS.repos[0],
+    repo: REPOS.items[0],
     branches: ["main", "dev"],
     pulls: [
       {
@@ -167,29 +171,28 @@ export function repositoryView(overrides: Partial<RepositoryView> = {}): Reposit
   }
 }
 
-type Route = { status?: number; body?: unknown } | ((init: RequestInit | undefined) => { status?: number; body?: unknown })
+/** An answer with its `data`, or a refusal with its `code`. */
+type Reply = { status?: number; data?: unknown; code?: string }
+type Route = Reply | (() => Reply)
+
+const reply = (route: Route | undefined): Response => {
+  const { status, data, code } = (typeof route === "function" ? route() : route) ?? { status: 404, code: "route_not_found" }
+  return code ? refusal(status ?? 500, code, data) : ok(data, status)
+}
 
 /**
- * A `fetch` that answers `"<METHOD> <path>"` keys (path after
- * `/v1/code-review`) and records every call; anything else is a 404.
+ * A `fetch` that answers `"<METHOD> <path>"` keys (path after `/api/v2`) and
+ * records every call; anything else is a 404.
  */
 export function apiFetch(routes: Record<string, Route>) {
   const calls: { method: string; path: string; headers: Record<string, string>; body: unknown }[] = []
   const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     const method = (init?.method ?? "GET").toUpperCase()
-    const path = url.pathname.replace(/^\/v1\/code-review/, "")
+    const path = url.pathname.replace(/^\/api\/v2/, "")
     const headers = Object.fromEntries(new Headers(init?.headers).entries())
     calls.push({ method, path, headers, body: init?.body ? JSON.parse(String(init.body)) : undefined })
-    const route = routes[`${method} ${path}`]
-    const answer = typeof route === "function" ? route(init) : route
-    if (!answer) return new Response(JSON.stringify({ error: "not-found" }), { status: 404 })
-    const status = answer.status ?? 200
-    if (status === 204) return new Response(null, { status })
-    return new Response(answer.body === undefined ? "" : JSON.stringify(answer.body), {
-      status,
-      headers: { "Content-Type": "application/json" },
-    })
+    return reply(routes[`${method} ${path}`])
   }
   return { fetch: fetcher as typeof fetch, calls }
 }
@@ -205,10 +208,7 @@ export function browserFetch(routes: Record<string, Route>) {
     const method = (init?.method ?? "GET").toUpperCase()
     const path = url.pathname.replace(/^\/api\/code-review/, "")
     calls.push({ method, path })
-    const route = routes[`${method} ${path}`]
-    const answer = typeof route === "function" ? route(init) : route
-    if (!answer) return Response.json({ error: "not-found" }, { status: 404 })
-    return Response.json(answer.body ?? null, { status: answer.status ?? 200 })
+    return reply(routes[`${method} ${path}`])
   }
   return { fetch: fetcher as typeof fetch, calls }
 }

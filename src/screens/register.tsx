@@ -6,6 +6,7 @@ import { Link } from "@/components/link"
 import { connectWallet } from "@/lib/wallet"
 import { getWalletAuthHeader } from "@/lib/wallet-auth"
 import { getAccountState, saveProfile } from "@/lib/account"
+import { errorText } from "@/lib/api-error-text"
 import { useI18n } from "@/lib/i18n"
 import { AuthFrame } from "@/components/auth-frame"
 import { Divider, SOCIAL_IDENTITY_KEY, SocialSignIn } from "@/components/social-sign-in"
@@ -126,7 +127,7 @@ export default function RegisterPage() {
       await saveProfile({ display_name: name.trim(), email: email.trim() })
       router.replace(HOME)
     } catch (e) {
-      setError(`${t("auth.saveFailed")} ${e instanceof Error ? e.message : String(e)}`)
+      setError(`${t("auth.saveFailed")} ${errorText(e, t)}`)
       setBusy(false)
     }
   }

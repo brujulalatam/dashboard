@@ -6,15 +6,17 @@
  * session.
  */
 
-import * as Access from "@/pages/api/code-review/access"
+import * as People from "@/pages/api/code-review/people"
 import * as Me from "@/pages/api/code-review/me"
 import * as Repos from "@/pages/api/code-review/repos"
 import * as Repository from "@/pages/api/code-review/repos/[owner]/[repo]"
 import * as Report from "@/pages/api/code-review/repos/[owner]/[repo]/reports/[id]"
 import { CODE_REVIEW_COOKIE, csrfToken } from "@/lib/code-review-session"
+import { page } from "@/test/answers"
 import { astroContainer, dashboardRequest, setCookies } from "@/test/astro-container"
 import { APPROVED, REPOS, USER, accessPerson, apiFetch, report, repositoryView } from "@/test/code-review-fixtures"
 
+const dataOf = async (response: Response) => (await response.json()).data
 const SECRET = "s".repeat(40)
 const TOKEN = "session-token"
 const SIGNED_IN = { [CODE_REVIEW_COOKIE]: TOKEN }
@@ -45,60 +47,60 @@ async function call(
 }
 
 test("me: the user and the CSRF token of the session, read with the session token", async () => {
-  const api = useApi({ "GET /me": { body: { user: USER, access: APPROVED } } })
+  const api = useApi({ "GET /people/me": { data: { user: USER, access: APPROVED } } })
   const response = await call(Me, "/api/code-review/me")
   expect(response.status).toBe(200)
   expect(response.headers.get("cache-control")).toBe("no-store")
-  expect(await response.json()).toEqual({ user: USER, access: APPROVED, csrf: csrfToken(TOKEN, SECRET) })
+  expect((await response.json()).data).toEqual({ user: USER, access: APPROVED, csrf: csrfToken(TOKEN, SECRET) })
   expect(api.calls[0].headers.authorization).toBe(`Bearer ${TOKEN}`)
 })
 
 test("repos, a repository and a report come through as the API gives them", async () => {
   useApi({
-    "GET /repos": { body: REPOS },
-    "GET /repos/brujulalatam/dashboard": { body: repositoryView() },
-    "GET /repos/brujulalatam/dashboard/reports/r1": { body: { report: report(), anchor: "verified", fixes: [] } },
+    "GET /repositories": { data: REPOS },
+    "GET /repositories/brujulalatam/dashboard": { data: repositoryView() },
+    "GET /repositories/brujulalatam/dashboard/reports/r1": { data: { report: report(), anchor: "verified", fixes: [] } },
   })
   const params = { owner: "brujulalatam", repo: "dashboard" }
-  expect(await (await call(Repos, "/api/code-review/repos")).json()).toEqual(REPOS)
-  expect(await (await call(Repository, "/api/code-review/repos/brujulalatam/dashboard", { params })).json()).toEqual(repositoryView())
+  expect(await dataOf(await call(Repos, "/api/code-review/repos"))).toEqual(REPOS)
+  expect(await dataOf(await call(Repository, "/api/code-review/repos/brujulalatam/dashboard", { params }))).toEqual(repositoryView())
   const reportResponse = await call(Report, "/api/code-review/repos/brujulalatam/dashboard/reports/r1", { params: { ...params, id: "r1" } })
-  expect(await reportResponse.json()).toMatchObject({ anchor: "verified", fixes: [] })
+  expect(await dataOf(reportResponse)).toMatchObject({ anchor: "verified", fixes: [] })
 })
 
 test("the waitlist comes through for an admin, and its refusal for anyone else", async () => {
-  useApi({ "GET /access": { body: { people: [accessPerson(9, "ana")] } } })
-  expect(await (await call(Access, "/api/code-review/access")).json()).toEqual({ people: [accessPerson(9, "ana")] })
-  useApi({ "GET /access": { status: 403, body: { error: "forbidden" } } })
-  const refused = await call(Access, "/api/code-review/access")
+  useApi({ "GET /people": { data: page([accessPerson(9, "ana")]) } })
+  expect(await dataOf(await call(People, "/api/code-review/people"))).toEqual([accessPerson(9, "ana")])
+  useApi({ "GET /people": { status: 403, code: "admin_required" } })
+  const refused = await call(People, "/api/code-review/people")
   expect(refused.status).toBe(403)
-  expect(await refused.json()).toEqual({ error: "forbidden" })
+  expect(await refused.json()).toMatchObject({ status: 403, code: "admin_required", data: null })
 })
 
 test("no session, no call; a dead one drops the cookie", async () => {
-  const api = useApi({ "GET /repos": { status: 401, body: { error: "unauthorized" } } })
+  const api = useApi({ "GET /repositories": { status: 401, code: "github_session_required" } })
   const none = await call(Repos, "/api/code-review/repos", { cookies: {} })
   expect(none.status).toBe(401)
   expect(api.calls).toHaveLength(0)
 
   const dead = await call(Repos, "/api/code-review/repos")
   expect(dead.status).toBe(401)
-  expect(await dead.json()).toEqual({ error: "unauthorized" })
+  expect(await dead.json()).toMatchObject({ code: "github_session_required" })
   expect(setCookies(dead)[CODE_REVIEW_COOKIE]).toMatch(/Max-Age=0/i)
 })
 
 test("refusals keep their status and code; an unreachable API is a 502", async () => {
-  useApi({ "GET /repos": { status: 502, body: { error: "github-unavailable" } } })
+  useApi({ "GET /repositories": { status: 502, code: "github_unavailable" } })
   const down = await call(Repos, "/api/code-review/repos")
   expect(down.status).toBe(502)
-  expect(await down.json()).toEqual({ error: "github-unavailable" })
+  expect(await down.json()).toMatchObject({ status: 502, code: "github_unavailable" })
 
   vi.stubGlobal("fetch", async () => {
     throw new TypeError("connect ECONNREFUSED")
   })
   const unreachable = await call(Repos, "/api/code-review/repos")
   expect(unreachable.status).toBe(502)
-  expect(await unreachable.json()).toEqual({ error: "unreachable" })
+  expect(await unreachable.json()).toMatchObject({ code: "unreachable" })
 })
 
 test("names GitHub could not have, and cross-site requests, get nothing", async () => {

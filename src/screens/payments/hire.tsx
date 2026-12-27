@@ -52,7 +52,7 @@ function AgentChoice({ agent, selected, onSelect }: { agent: Hireable; selected:
           <span className="t-small">{t("payment.hire.completed", { n: agent.record.reputation.completed })}</span>
         )}
       </span>
-      <span className="price">{displayPrice(agent.record.max_price)}<small>USDC</small></span>
+      <span className="price">{agent.record.max_price_usdc}<small>USDC</small></span>
     </label>
   )
 }
@@ -119,7 +119,7 @@ function HireForm({
   const [funds, setFunds] = useState<Funds | null>(null)
   const [read, setRead] = useState(0)
   const agent = agents.find((a) => a.id === selected) ?? agents[0]
-  const price = displayPrice(agent.record.max_price)
+  const price = agent.record.max_price_usdc
 
   // A request typed on the landing starts the form already written.
   useEffect(() => {

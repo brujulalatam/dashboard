@@ -1,7 +1,7 @@
 import { useI18n } from "@/lib/i18n"
 import { realAgents, localDemo, testnetPreview } from "@/lib/local-demo"
 import { trustlessWork } from "@/lib/payments/provider"
-import { displayPrice, type Listing } from "@/lib/registry"
+import type { Listing } from "@/lib/registry"
 
 export function agentDestination(handle: string, from: "catalogue" | "detail") {
   if (localDemo || testnetPreview)
@@ -58,7 +58,7 @@ export function AgentStats({ agent }: { agent: Listing }) {
         </span>
         {a && (
           <span>
-            {t("market.max")} <strong>{displayPrice(a.max_price)} USDC</strong>
+            {t("market.max")} <strong>{a.max_price_usdc} USDC</strong>
           </span>
         )}
       </div>

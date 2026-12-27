@@ -82,17 +82,29 @@ export function parseNotice(value: string | null | undefined): Notice | null {
   return value && (NOTICES as readonly string[]).includes(value) ? (value as Notice) : null
 }
 
-/** The notice for an API failure, from its status and `{ error }` code. */
+const NOTICE_OF_CODE: Partial<Record<string, Notice>> = {
+  repository_read_only: "no-write",
+  person_not_approved: "not-approved",
+  person_blocked: "not-approved",
+  installation_not_approved: "installation-not-approved",
+  admin_required: "forbidden",
+  branch_not_found: "invalid-branch",
+  github_unavailable: "github-unavailable",
+  not_configured: "not-configured",
+  nothing_to_fix: "nothing-to-fix",
+  finding_not_found: "fix-unavailable",
+  report_not_done: "fix-unavailable",
+  choice_unavailable: "fix-unavailable",
+}
+
+/** The notice for an API failure: what its code says, or else what its status does. */
 export function noticeForError(status: number, code: string): Notice {
-  if (status === 401 || code === "unauthorized") return "session-ended"
-  if (code === "no-write") return "no-write"
-  if (code === "not-approved" || code === "installation-not-approved") return code
-  if (status === 404 || code === "not-found") return "not-found"
-  if (status === 429 || code === "rate-limited") return "rate-limited"
-  if (code === "invalid-branch" || code === "unknown-branch" || code === "bad-branch") return "invalid-branch"
+  if (status === 401) return "session-ended"
+  const notice = NOTICE_OF_CODE[code]
+  if (notice) return notice
+  if (status === 404) return "not-found"
+  if (status === 429) return "rate-limited"
   if (status === 403) return "no-write"
-  if (status === 502 || code === "github-unavailable") return "github-unavailable"
-  if (status === 503 || code === "not-configured") return "not-configured"
   return "server-error"
 }
 
@@ -121,7 +133,7 @@ export function signInUrl(returnTo: string): string {
 /** The GitHub sign-in on the API, coming back to `returnTo` on this site, bound to `nonce`. */
 export function apiSignInUrl(apiUrl: string, returnTo: string, nonce: string): string {
   const params = new URLSearchParams({ returnTo: safeReturnTo(returnTo), nonce })
-  return `${apiUrl.replace(/\/+$/, "")}/v1/code-review/auth/github?${params.toString()}`
+  return `${apiUrl.replace(/\/+$/, "")}/api/v2/github-sessions/start?${params.toString()}`
 }
 
 /** GitHub owner and repository names, as GitHub allows them (Lyzard's route rules). */

@@ -2,7 +2,7 @@
  * The code review session on this server: the cookie, the CSRF token, the
  * origin check, the return path and the notices. Server only.
  *
- * The session itself belongs to the backend (Contract B): after GitHub signs
+ * The session itself belongs to the API: after GitHub signs
  * someone in, the API hands this server a token, and the token is kept in an
  * httpOnly cookie that page scripts cannot read. Every state-changing action
  * is a form POST carrying a CSRF token derived from that same session token,
@@ -12,7 +12,8 @@
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import type { AstroCookies } from "astro"
-import { CodeReviewApiError, createCodeReviewApi, type CodeReviewApi } from "@/lib/code-review-api"
+import { ApiError } from "@/lib/api-answer"
+import { createCodeReviewApi, type CodeReviewApi } from "@/lib/code-review-api"
 import { APP_URL } from "@/lib/env"
 import { apiInternalUrl, codeReviewSecret, isProduction } from "@/lib/server-env"
 import { noticeForError, withNotice, type Notice } from "@/lib/code-review-paths"
@@ -160,7 +161,7 @@ export function isSameOrigin(request: Request, url: URL): boolean {
  * something specific to say (the load error block covers the rest).
  */
 export function loadErrorNotice(error: unknown): Notice | null {
-  if (!(error instanceof CodeReviewApiError)) return null
+  if (!(error instanceof ApiError)) return null
   const notice = noticeForError(error.status, error.code)
   return notice === "github-unavailable" || notice === "not-configured" || notice === "rate-limited" ? notice : null
 }
@@ -202,7 +203,7 @@ export async function verifyAction(
  * to the list; anything else returns to `back` with its notice.
  */
 export function actionFailureTarget(error: unknown, back: string, cookies: AstroCookies): string {
-  if (!(error instanceof CodeReviewApiError)) return withNotice(back, "server-error")
+  if (!(error instanceof ApiError)) return withNotice(back, "server-error")
   const notice = noticeForError(error.status, error.code)
   if (notice === "session-ended") {
     clearToken(cookies)

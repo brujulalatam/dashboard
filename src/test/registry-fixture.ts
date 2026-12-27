@@ -1,4 +1,5 @@
 import { vi } from "vitest"
+import { ok, page } from "@/test/answers"
 
 export const registry = "C" + "A".repeat(55)
 export function record(handle: string, active = true) {
@@ -11,7 +12,7 @@ export function record(handle: string, active = true) {
     delivery_key: account,
     arbiters: [account],
     capabilities: [],
-    max_price: "27500000",
+    max_price_usdc: "2.75",
     reputation: { completed: 20, refunded: 2, disputed: 1 },
   }
 }
@@ -20,11 +21,7 @@ export function mockRegistry(handles: string[]) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) =>
-      Response.json(
-        url.endsWith("/config")
-          ? { network: "testnet", registry_contract: registry }
-          : { start: 0, agents, count: agents.length, registry_contract: registry },
-      ),
+      ok(url.endsWith("/config") ? { network: "testnet", registry_contract: registry } : page(agents)),
     ),
   )
 }

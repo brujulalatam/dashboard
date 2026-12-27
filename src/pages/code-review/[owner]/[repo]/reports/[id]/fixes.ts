@@ -8,7 +8,7 @@
  */
 
 import type { APIRoute } from "astro"
-import { CodeReviewApiError, type FixPick } from "@/lib/code-review-api"
+import type { FixPick } from "@/lib/code-review-api"
 import { actionFailureTarget, apiFor, repoParams, repoPath, verifyAction, withNotice } from "@/lib/code-review-session"
 
 const ID = /^[A-Za-z0-9._-]{1,100}$/
@@ -52,12 +52,6 @@ export const POST: APIRoute = async (context) => {
     await apiFor(action.token).requestFix(names.owner, names.repo, id, findingId, pick)
     return context.redirect(`${withNotice(back, "fix-started")}${anchor}`, 303)
   } catch (error) {
-    if (error instanceof CodeReviewApiError && error.code === "nothing-to-fix") {
-      return context.redirect(withNotice(back, "nothing-to-fix"), 303)
-    }
-    if (error instanceof CodeReviewApiError && (error.code === "unknown-finding" || error.code === "report-not-done" || error.code === "choice-unavailable")) {
-      return context.redirect(withNotice(back, "fix-unavailable"), 303)
-    }
     return context.redirect(actionFailureTarget(error, back, context.cookies), 303)
   }
 }

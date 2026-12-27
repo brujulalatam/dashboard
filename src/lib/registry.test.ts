@@ -1,12 +1,13 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { displayPrice, mergeCatalogue, readRegistry } from "@/lib/registry";
+import { ok } from "@/test/answers";
 import { record, registry } from "@/test/registry-fixture";
 
 afterEach(() => vi.unstubAllGlobals());
 
 const config = { network: "testnet", registry_contract: registry };
 function responses(...values: unknown[]) {
-  const fetch = vi.fn(async () => Response.json(values.shift()));
+  const fetch = vi.fn(async () => ok(values.shift()));
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }
@@ -36,37 +37,25 @@ it("requires a matching skill, active record and arbiter and filters test handle
   expect(rows.some((r) => r.id === "e2e-agent")).toBe(false);
 });
 
-it("follows registry offsets until count is reached", async () => {
+it("follows the pages until it has every agent", async () => {
   const fetch = responses(
     config,
-    ...["one", "two"].map((id, start) => ({
-      registry_contract: registry,
-      start,
-      count: 2,
-      agents: [record(id)],
-    })),
+    ...["one", "two"].map((id, offset) => ({ items: [record(id)], total: 2, limit: 50, offset })),
   );
   expect((await readRegistry(signal)).agents).toHaveLength(2);
   expect(fetch).toHaveBeenLastCalledWith(
-    expect.stringContaining("start=1&limit=50"),
+    expect.stringContaining("/api/v2/agents?limit=50&offset=1"),
     expect.anything(),
   );
 });
 
-it("stops on an empty page before count", async () => {
-  responses(config, {
-    registry_contract: registry,
-    start: 0,
-    count: 1,
-    agents: [],
-  });
+it("stops on an empty page before the total", async () => {
+  responses(config, { items: [], total: 1, limit: 50, offset: 0 });
   await expect(readRegistry(signal)).rejects.toThrow("Invalid registry page");
 });
 
 it("rejects other networks and mismatched detail responses", async () => {
-  responses({ ...config, network: "mainnet" }, config, {
-    agent: record("other"),
-  });
+  responses({ ...config, network: "mainnet" }, config, record("other"));
   await expect(readRegistry(signal)).rejects.toThrow(
     "Invalid Registry configuration",
   );

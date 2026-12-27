@@ -11,7 +11,7 @@
  */
 
 import type { APIRoute } from "astro"
-import { CodeReviewApiError } from "@/lib/code-review-api"
+import { ApiError } from "@/lib/api-answer"
 import { apiFor, safeReturnTo, storeToken, takeNonce, withNotice } from "@/lib/code-review-session"
 
 const FAILED = withNotice("/code-review", "sign-in-failed")
@@ -31,9 +31,9 @@ export const GET: APIRoute = async ({ url, cookies, redirect }) => {
     storeToken(cookies, session.token, expiresAt)
     return redirect(returnTo, 303)
   } catch (error) {
-    // 400 invalid-ticket / invalid-nonce, an expired ticket, the API down:
+    // A ticket of another browser, used or expired, or the API down:
     // all of them are a sign-in that did not happen.
-    if (!(error instanceof CodeReviewApiError)) throw error
+    if (!(error instanceof ApiError)) throw error
     return redirect(FAILED, 303)
   }
 }

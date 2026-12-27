@@ -4,16 +4,22 @@ const { preflight, registry, read, escrow, token, networkPassphrase } = await im
   new URL("network.mjs", import.meta.url)
 )
 const origin = "http://127.0.0.1:3012"
-const query = new URLSearchParams({ public_key: Keypair.random().publicKey(), audience: origin })
-async function check(path) {
+async function check(path, body) {
   const url = new URL(
     path,
     path.startsWith("/.well-known") ? "https://mcp.agentbrujula.com" : "https://api.agentbrujula.com",
   )
   try {
-    const r = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(20000) })
+    const r = await fetch(url, {
+      ...(body && { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
+      redirect: "error",
+      signal: AbortSignal.timeout(20000),
+    })
     console.log(url.pathname, r.status)
-    if (r.ok) return await r.json()
+    if (r.ok) {
+      const answer = await r.json()
+      return path.startsWith("/api/") ? answer.data : answer
+    }
   } catch {
     console.error(url.pathname, "unavailable")
   }
@@ -21,9 +27,9 @@ async function check(path) {
 }
 const [card, config, agents, challenge] = await Promise.all([
   check("/.well-known/agent-card.json"),
-  check("/api/v2/config"),
-  check("/api/v2/agents?start=0&limit=50"),
-  check("/api/auth/sep53-challenge?" + query),
+  check("/api/v2/escrows/config"),
+  check("/api/v2/agents?limit=50"),
+  check("/api/v2/sessions/challenges", { wallet: Keypair.random().publicKey(), audience: origin }),
   preflight(),
 ])
 const handles = card?.skills.map((s) => s.id) ?? []
@@ -38,13 +44,12 @@ console.log("Published skills:", handles.join(", ") || "none")
 console.log("Matching active handles on Testnet:", matches.join(", ") || "none")
 if (
   !matches.length ||
-  !agents ||
-  agents.registry_contract !== registry ||
+  !agents?.items.length ||
   challenge?.audience !== origin ||
   config?.network_passphrase !== networkPassphrase ||
   config?.registry_contract !== registry ||
   config?.escrow_contract !== escrow ||
-  config?.token !== token
+  config?.usdc_contract !== token
 )
   process.exitCode = 1
 if (process.exitCode)

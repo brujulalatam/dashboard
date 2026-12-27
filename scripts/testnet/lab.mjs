@@ -30,7 +30,8 @@ async function agent(handle) {
   ])
   if (row.delivery_key !== agents.get(handle).publicKey() || row.owner !== roles.owner.publicKey())
     throw Error("Unexpected agent")
-  return { ...row, reputation }
+  const { max_price, ...record } = row
+  return { ...record, max_price_usdc: (Number(max_price) / 1e7).toFixed(7), reputation }
 }
 async function build({ source, task_id, terms, action, reason }) {
   if (!StrKey.isValidEd25519PublicKey(source) || !/^v2-[a-f0-9]{24}$/.test(task_id))
@@ -136,6 +137,8 @@ export async function startLab(origin) {
       res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" })
       res.end(JSON.stringify(data, (_, v) => (typeof v === "bigint" ? String(v) : v)))
     }
+    /** What the API would answer, in its form. */
+    const answer = (data) => send(200, { status: 200, message: "OK", code: "ok", data })
     if (req.headers.host !== "127.0.0.1:5059" || req.headers.origin !== origin) return send(403, {})
     res.setHeader("Access-Control-Allow-Origin", origin)
     res.setHeader("Access-Control-Allow-Methods", "GET, POST")
@@ -164,18 +167,13 @@ export async function startLab(origin) {
             })),
           })
         }
-        if (path === "/api/v2/config") return send(200, { network: "testnet", registry_contract: registry })
-        if (path === "/api/v2/agents")
-          return send(200, {
-            registry_contract: registry,
-            count: handles.length,
-            start: 0,
-            agents: await Promise.all(handles.map(agent)),
-          })
-        if (path.startsWith("/api/v2/agents/")) {
-          const row = await agent(path.split("/").pop())
-          return send(200, { agent: row, reputation: row.reputation, events: [] })
+        if (path === "/api/v2/escrows/config") return answer({ network: "testnet", registry_contract: registry })
+        if (path === "/api/v2/agents") {
+          const items = await Promise.all(handles.map(agent))
+          return answer({ items, total: items.length, limit: 50, offset: 0 })
         }
+        if (path.startsWith("/api/v2/agents/"))
+          return answer({ ...(await agent(path.split("/").pop())), events: [] })
       }
       if (req.method === "POST" && req.headers["content-type"] === "application/json") {
         let body = ""

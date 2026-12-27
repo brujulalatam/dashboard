@@ -93,7 +93,7 @@ export function Checkout({ agent, task }: { agent: Listing; task: string }) {
   const { skills } = useCatalogue()
   const { data, busy, run, feedback, error } = usePayments()
   const [prices, setPrices] = useState<Record<string, string>>({
-    [agent.id]: displayPrice(agent.record!.max_price),
+    [agent.id]: agent.record!.max_price_usdc,
   })
   const [deadline, setDeadline] = useState(3600)
   const [review, setReview] = useState(86400)
@@ -111,7 +111,7 @@ export function Checkout({ agent, task }: { agent: Listing; task: string }) {
     team.length === Object.keys(prices).length &&
     total <= units(data.balance) &&
     shares.every(
-      (s, i) => units(s.amount_usdc) > 0n && units(s.amount_usdc) <= BigInt(team[i].record!.max_price),
+      (s, i) => units(s.amount_usdc) > 0n && units(s.amount_usdc) <= units(team[i].record!.max_price_usdc),
     )
   async function sign() {
     const id = await confirmTerms({
@@ -164,7 +164,7 @@ export function Checkout({ agent, task }: { agent: Listing; task: string }) {
                   checked={s.id in prices}
                   onChange={(e) => {
                     const next = { ...prices }
-                    if (e.target.checked) next[s.id] = displayPrice(s.record!.max_price)
+                    if (e.target.checked) next[s.id] = s.record!.max_price_usdc
                     else delete next[s.id]
                     setPrices(next)
                   }}
@@ -181,7 +181,7 @@ export function Checkout({ agent, task }: { agent: Listing; task: string }) {
           <span>
             {s.name} · {t("pay.amount")}
             <small>
-              {t("market.max")} {money(BigInt(s.record!.max_price))}
+              {t("market.max")} {money(units(s.record!.max_price_usdc))}
             </small>
           </span>
           {summary ? (
